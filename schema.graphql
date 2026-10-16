@@ -2750,7 +2750,6 @@ input HouseholdSizeCreateInputType {
   source: String!
   sourceLink: String
   notes: String
-  isActive: Boolean
   referenceDate: Date
   gapFillingMethod: GAP_FILLING_METHOD
 }
