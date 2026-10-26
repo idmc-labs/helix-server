@@ -37,7 +37,8 @@ class HouseholdSizeSerializer(MetaInformationSerializerMixin, serializers.ModelS
             "created_by",
             "last_modified_by",
         )
-        read_only_fields = ("is_active",)
+        # gap_filling_method is calculated in create(), so it is not taken from the input
+        read_only_fields = ("is_active", "gap_filling_method")
 
     def create(self, validated_data):
         country = validated_data["country"]
@@ -47,21 +48,15 @@ class HouseholdSizeSerializer(MetaInformationSerializerMixin, serializers.ModelS
         if active_records:
             latest_active_record = active_records[0]
 
-        # If there is already an active value, this is a correction of it.
-        # So the fields that are not sent keep the value of the active record.
-        data = {}
-        for field in HouseholdSize.DATA_FIELDS:
-            if field in validated_data:
-                data[field] = validated_data[field]
-            elif latest_active_record:
-                data[field] = getattr(latest_active_record, field)
+        # The input is the whole value: a field that is not sent is stored as empty
+        data = {field: validated_data.get(field) for field in HouseholdSize.DATA_FIELDS}
 
-        # For a correction, the notes sent is the reason for the correction. It is saved on the
-        # archived value, and the new value keeps the notes of the value it replaces.
-        archive_notes = None
-        if latest_active_record:
-            archive_notes = validated_data.get("notes")
-            data["notes"] = latest_active_record.notes
+        # gap_filling_method is calculated from year and reference_date, same as update_ahhs
+        reference_date = data.get("reference_date")
+        if reference_date:
+            data["gap_filling_method"] = HouseholdSize.calculate_gap_filling_method(year, reference_date.year)
+        else:
+            data["gap_filling_method"] = None
 
         # Same as update_ahhs, don't create a new value if nothing has changed
         if len(active_records) == 1 and latest_active_record.has_same_data(data):
@@ -73,7 +68,6 @@ class HouseholdSizeSerializer(MetaInformationSerializerMixin, serializers.ModelS
             year=year,
             created_by=user,
             last_modified_by=user,
-            archive_notes=archive_notes,
             **data,
         )
 

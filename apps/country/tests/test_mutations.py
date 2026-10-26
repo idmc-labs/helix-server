@@ -36,7 +36,7 @@ class TestCreateHouseholdSize(HelixGraphQLTestCase):
             "size": 4.5,
             "dataSourceCategory": "Census",
             "source": "National statistics office",
-            "gapFillingMethod": HouseholdSize.GAP_FILLING_METHOD.EXACT_YEAR.name,
+            "referenceDate": "2024-06-30",
         }
 
     def test_valid_household_size_creation(self):
@@ -50,9 +50,24 @@ class TestCreateHouseholdSize(HelixGraphQLTestCase):
         self.assertTrue(data["ok"], content)
         self.assertEqual(data["result"]["year"], self.input["year"])
         self.assertEqual(data["result"]["size"], self.input["size"])
-        self.assertEqual(data["result"]["gapFillingMethod"], self.input["gapFillingMethod"])
+        self.assertEqual(data["result"]["gapFillingMethod"], HouseholdSize.GAP_FILLING_METHOD.EXACT_YEAR.name)
         self.assertEqual(data["result"]["createdBy"]["id"], str(admin.id))
         self.assertTrue(data["result"]["isActive"])
+
+    def test_gap_filling_method_is_derived_from_reference_date(self):
+        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
+        for reference_date, expected in [
+            ("2020-01-01", HouseholdSize.GAP_FILLING_METHOD.FORWARD_FILLING.name),
+            ("2026-01-01", HouseholdSize.GAP_FILLING_METHOD.BACKWARD_FILLING.name),
+            (None, None),
+        ]:
+            response = self.query(self.mutation, input_data={**self.input, "referenceDate": reference_date})
+            content = json.loads(response.content)
+
+            self.assertResponseNoErrors(response)
+            data = content["data"]["createHouseholdSize"]
+            self.assertTrue(data["ok"], content)
+            self.assertEqual(data["result"]["gapFillingMethod"], expected)
 
     def test_active_household_size_creation_deactivates_previous(self):
         old_household_size = HouseholdSizeFactory.create(
@@ -116,6 +131,8 @@ class TestCorrectHouseholdSize(HelixGraphQLTestCase):
                     sourceLink
                     notes
                     isActive
+                    referenceDate
+                    gapFillingMethod
                     createdBy {
                         id
                     }
@@ -132,6 +149,8 @@ class TestCorrectHouseholdSize(HelixGraphQLTestCase):
             "size": self.household_size.size,
             "dataSourceCategory": self.household_size.data_source_category,
             "source": self.household_size.source,
+            "sourceLink": self.household_size.source_link,
+            "notes": self.household_size.notes,
         }
         self.input = {
             **self.base_input,
@@ -155,52 +174,69 @@ class TestCorrectHouseholdSize(HelixGraphQLTestCase):
         self.assertEqual(data["result"]["year"], self.household_size.year)
         self.assertEqual(data["result"]["size"], self.input["size"])
         self.assertEqual(data["result"]["source"], self.input["source"])
-        # The new value keeps the notes of the value it replaces
-        self.assertEqual(data["result"]["notes"], "Old notes")
+        # The correction's notes are stored on the new value
+        self.assertEqual(data["result"]["notes"], self.input["notes"])
         self.assertEqual(data["result"]["createdBy"]["id"], str(editor.id))
         self.assertEqual(data["result"]["lastModifiedBy"]["id"], str(editor.id))
 
-        # The superseded value keeps its data, and its notes record the reason for the correction
+        # The superseded value keeps its own data and notes
         self.household_size.refresh_from_db()
         self.assertFalse(self.household_size.is_active)
         self.assertEqual(self.household_size.size, 3.0)
         self.assertEqual(self.household_size.source, "Old source")
-        self.assertEqual(self.household_size.notes, self.input["notes"])
+        self.assertEqual(self.household_size.notes, "Old notes")
         self.assertEqual(self.household_size.last_modified_by, self.creator)
         active_count = HouseholdSize.objects.filter(
             country=self.country, year=self.household_size.year, is_active=True
         ).count()
         self.assertEqual(active_count, 1)
 
-    def test_correction_keeps_values_not_sent(self):
+    def test_correction_clears_fields_not_sent(self):
         self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
-        response = self.query(self.mutation, input_data={**self.base_input, "size": 4.0})
+        input_data = {**self.base_input}
+        del input_data["sourceLink"]
+        response = self.query(self.mutation, input_data=input_data)
         content = json.loads(response.content)
 
         self.assertResponseNoErrors(response)
         data = content["data"]["createHouseholdSize"]
         self.assertTrue(data["ok"], content)
-        self.assertEqual(data["result"]["size"], 4.0)
-        self.assertEqual(data["result"]["sourceLink"], "https://example.com/old")
-        self.assertEqual(data["result"]["notes"], "Old notes")
-        # Without a reason, the archived value keeps its notes
+        self.assertIsNone(data["result"]["sourceLink"])
+        self.household_size.refresh_from_db()
+        self.assertFalse(self.household_size.is_active)
+        self.assertEqual(self.household_size.source_link, "https://example.com/old")
+
+    def test_correction_recalculates_gap_filling_method(self):
+        HouseholdSize.objects.filter(pk=self.household_size.pk).update(
+            reference_date="2024-01-01",
+            gap_filling_method=HouseholdSize.GAP_FILLING_METHOD.EXACT_YEAR,
+        )
+        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
+        response = self.query(self.mutation, input_data={**self.base_input, "referenceDate": "2021-01-01"})
+        content = json.loads(response.content)
+
+        self.assertResponseNoErrors(response)
+        data = content["data"]["createHouseholdSize"]
+        self.assertTrue(data["ok"], content)
+        self.assertEqual(data["result"]["referenceDate"], "2021-01-01")
+        self.assertEqual(data["result"]["gapFillingMethod"], HouseholdSize.GAP_FILLING_METHOD.FORWARD_FILLING.name)
+        self.household_size.refresh_from_db()
+        self.assertFalse(self.household_size.is_active)
+        self.assertEqual(self.household_size.gap_filling_method, HouseholdSize.GAP_FILLING_METHOD.EXACT_YEAR)
+
+    def test_correction_of_only_notes_archives_old_value(self):
+        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
+        response = self.query(self.mutation, input_data={**self.base_input, "notes": "New notes"})
+        content = json.loads(response.content)
+
+        self.assertResponseNoErrors(response)
+        data = content["data"]["createHouseholdSize"]
+        self.assertTrue(data["ok"], content)
+        self.assertNotEqual(data["result"]["id"], str(self.household_size.id))
+        self.assertEqual(data["result"]["notes"], "New notes")
         self.household_size.refresh_from_db()
         self.assertFalse(self.household_size.is_active)
         self.assertEqual(self.household_size.notes, "Old notes")
-
-    def test_correction_with_only_notes_keeps_active_value(self):
-        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
-        response = self.query(self.mutation, input_data={**self.base_input, "notes": "No change"})
-        content = json.loads(response.content)
-
-        self.assertResponseNoErrors(response)
-        data = content["data"]["createHouseholdSize"]
-        self.assertTrue(data["ok"], content)
-        self.assertEqual(data["result"]["id"], str(self.household_size.id))
-        self.household_size.refresh_from_db()
-        self.assertTrue(self.household_size.is_active)
-        self.assertEqual(self.household_size.notes, "Old notes")
-        self.assertEqual(HouseholdSize.objects.filter(country=self.country).count(), 1)
 
     def test_correction_without_changes_keeps_active_value(self):
         self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
