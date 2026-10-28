@@ -251,6 +251,14 @@ enum CRISIS_TYPE {
   OTHER
 }
 
+type CarryOverHouseholdSize {
+  errors: [GenericScalar!]
+  ok: Boolean
+  sourceYear: Int
+  targetYear: Int
+  totalCount: Int
+}
+
 type ChangeUserPassword {
   errors: [GenericScalar!]
   ok: Boolean
@@ -3000,6 +3008,7 @@ type Mutation {
   createSummary(data: SummaryCreateInputType!): CreateSummary
   createContextualAnalysis(data: ContextualAnalysisCreateInputType!): CreateContextualAnalysis
   createHouseholdSize(data: HouseholdSizeCreateInputType!): CreateHouseholdSize
+  carryOverHouseholdSize: CarryOverHouseholdSize
   exportCountries(filters: CountryFilterDataInputType!): ExportCountries
   exportMonitoringSubRegions(filters: MonitoringSubRegionFilterDataInputType!): ExportMonitoringSubRegions
   exportHouseholdSize(filters: HouseholdSizeFilterDataTypeInputType!): ExportHouseholdSize

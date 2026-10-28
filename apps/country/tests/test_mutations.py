@@ -1,5 +1,7 @@
 import json
 
+from django.utils import timezone
+
 from apps.country.models import HouseholdSize
 from apps.users.enums import USER_ROLE
 from utils.factories import CountryFactory, EventFactory, FigureFactory, HouseholdSizeFactory
@@ -269,3 +271,111 @@ class TestCorrectHouseholdSize(HelixGraphQLTestCase):
     def test_admin_cannot_delete_household_size(self):
         admin = create_user_with_role(USER_ROLE.ADMIN.name)
         self.assertFalse(admin.has_perm("country.delete_householdsize"))
+
+
+class TestCarryOverHouseholdSize(HelixGraphQLTestCase):
+    def setUp(self) -> None:
+        self.country_a = CountryFactory.create()
+        self.country_b = CountryFactory.create()
+        self.mutation = """
+        mutation CarryOverHouseholdSize {
+            carryOverHouseholdSize {
+                ok
+                errors
+                sourceYear
+                targetYear
+                totalCount
+            }
+        }
+        """
+
+    def carry_over(self) -> dict:
+        response = self.query(self.mutation)
+        self.assertResponseNoErrors(response)
+        return json.loads(response.content)["data"]["carryOverHouseholdSize"]
+
+    def test_carries_the_active_values_of_the_latest_year(self) -> None:
+        HouseholdSizeFactory.create(country=self.country_a, year=2024, size=3.0, is_active=False)
+        HouseholdSizeFactory.create(country=self.country_a, year=2024, size=4.0, is_active=True, notes="Census")
+        # NOTE: A country without a value in the latest year gets no value
+        HouseholdSizeFactory.create(country=self.country_b, year=2021, size=5.0, is_active=True)
+        admin = create_user_with_role(USER_ROLE.ADMIN.name)
+        self.force_login(admin)
+
+        data = self.carry_over()
+
+        self.assertTrue(data["ok"], data)
+        self.assertEqual((data["sourceYear"], data["targetYear"], data["totalCount"]), (2024, 2025, 1))
+        carried = HouseholdSize.objects.get(year=2025)
+        self.assertEqual((carried.country, carried.size, carried.notes), (self.country_a, 4.0, "Census"))
+        self.assertTrue(carried.is_active)
+        self.assertEqual(carried.created_by, admin)
+
+    def test_gap_filling_method_matches_import_command(self) -> None:
+        for country, reference_date in [
+            (self.country_a, "2024-06-30"),
+            (self.country_b, "2026-01-01"),
+        ]:
+            HouseholdSizeFactory.create(country=country, year=2024, reference_date=reference_date, is_active=True)
+        no_reference_country = CountryFactory.create()
+        HouseholdSizeFactory.create(country=no_reference_country, year=2024, reference_date=None, is_active=True)
+        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
+
+        data = self.carry_over()
+
+        self.assertTrue(data["ok"], data)
+        methods = dict(HouseholdSize.objects.filter(year=2025).values_list("country_id", "gap_filling_method"))
+        self.assertEqual(
+            methods,
+            {
+                self.country_a.id: HouseholdSize.GAP_FILLING_METHOD.FORWARD_FILLING,
+                self.country_b.id: HouseholdSize.GAP_FILLING_METHOD.BACKWARD_FILLING,
+                no_reference_country.id: None,
+            },
+        )
+        for value in HouseholdSize.objects.filter(year=2025, reference_date__isnull=False):
+            self.assertEqual(
+                value.gap_filling_method,
+                HouseholdSize.calculate_gap_filling_method(2025, value.reference_date.year),
+            )
+
+    def test_refuses_when_target_year_has_any_value(self) -> None:
+        HouseholdSizeFactory.create(country=self.country_a, year=2024, is_active=True)
+        HouseholdSizeFactory.create(country=self.country_b, year=2024, is_active=True)
+        # NOTE: Even an archived value in the target year refuses the whole operation
+        HouseholdSizeFactory.create(country=self.country_b, year=2025, is_active=False)
+        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
+
+        data = self.carry_over()
+
+        self.assertFalse(data["ok"], data)
+        self.assertEqual(data["errors"][0]["field"], "nonFieldErrors")
+        self.assertEqual(HouseholdSize.objects.filter(year=2025).count(), 1)
+
+    def test_refuses_when_nothing_to_carry_over(self) -> None:
+        HouseholdSizeFactory.create(country=self.country_a, year=2024, is_active=False)
+        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
+
+        data = self.carry_over()
+
+        self.assertFalse(data["ok"], data)
+        self.assertFalse(HouseholdSize.objects.filter(year=2025).exists())
+
+    def test_refuses_more_than_one_year_after_the_current_year(self) -> None:
+        next_year = timezone.now().year + 1
+        HouseholdSizeFactory.create(country=self.country_a, year=next_year, is_active=True)
+        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
+
+        data = self.carry_over()
+
+        self.assertFalse(data["ok"], data)
+        self.assertFalse(HouseholdSize.objects.filter(year=next_year + 1).exists())
+
+    def test_carry_over_by_non_admin(self) -> None:
+        HouseholdSizeFactory.create(country=self.country_a, year=2024, is_active=True)
+        for role in [USER_ROLE.MONITORING_EXPERT, USER_ROLE.REGIONAL_COORDINATOR, USER_ROLE.GUEST]:
+            self.force_login(create_user_with_role(role.name))
+            response = self.query(self.mutation)
+            content = json.loads(response.content)
+            self.assertIn(PERMISSION_DENIED_MESSAGE, content["errors"][0]["message"])
+        self.assertFalse(HouseholdSize.objects.filter(year=2025).exists())

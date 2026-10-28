@@ -6,7 +6,7 @@ from django.contrib.postgres.aggregates.general import StringAgg
 from django.contrib.postgres.fields import ArrayField
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
-from django.db.models import Count, Exists, OuterRef, Subquery
+from django.db.models import Count, Exists, Max, OuterRef, Subquery
 from django.db.models.query import QuerySet
 from django.db.models.sql.constants import LOUTER
 from django.utils import timezone
@@ -774,6 +774,52 @@ class HouseholdSize(ArchiveAbstractModel, MetaInformationAbstractModel):
         fields["year"] = year
         fields["is_active"] = True
         return cls.objects.create(**fields)
+
+    class CarryOverRefused(Exception):
+        pass
+
+    @classmethod
+    @transaction.atomic
+    def carry_over(cls, *, user: User) -> typing.List["HouseholdSize"]:
+        """
+        Copy the active values of the latest year that has any into the year after it.
+        A country with no value in that latest year gets no value.
+        NOTE: Refuses the whole operation if the next year has any value, active or archived, so a year
+        is never populated partly by a carry-over and partly from another source. Also refuses when the
+        next year is more than one year after the current year, so years are carried one at a time.
+        gap_filling_method is derived from target_year and reference_date, the same as the update_ahhs command.
+        """
+        # NOTE: Lock every country so a concurrent carry-over or edit can't add a value to target_year
+        # between the check below and the insert (replace_active takes the same lock)
+        list(Country.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
+        source_year = cls.objects.filter(is_active=True).aggregate(year=Max("year"))["year"]
+        if source_year is None:
+            raise cls.CarryOverRefused("There are no household size values to carry over.")
+        target_year = source_year + 1
+        if target_year > timezone.now().year + 1:
+            raise cls.CarryOverRefused(f"Year {target_year} is more than one year after the current year.")
+        if existing_count := cls.objects.filter(year=target_year).count():
+            raise cls.CarryOverRefused(f"Year {target_year} already has {existing_count} household size value(s).")
+
+        latest_values = (
+            cls.objects.filter(year=source_year, is_active=True).order_by("country_id", "-id").distinct("country_id")
+        )
+        carried_values = [
+            cls(
+                **{field: getattr(value, field) for field in cls.DATA_FIELDS},
+                country_id=value.country_id,
+                year=target_year,
+                is_active=True,
+                created_by=user,
+                last_modified_by=user,
+            )
+            for value in latest_values
+        ]
+        for value in carried_values:
+            value.gap_filling_method = (
+                cls.calculate_gap_filling_method(target_year, value.reference_date.year) if value.reference_date else None
+            )
+        return cls.objects.bulk_create(carried_values)
 
     @classmethod
     def get_excel_sheets_data(cls, user_id, filters):
