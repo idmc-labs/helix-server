@@ -2,7 +2,7 @@ import django_filters
 from django.db.models import Case, Exists, Max, Min, OuterRef, Subquery, When
 
 from apps.country.models import Country
-from apps.organization.models import Organization, OrganizationKind
+from apps.organization.models import Organization, OrganizationKind, SourceType
 from utils.filters import (
     AcceptsOrdering,
     IDListFilter,
@@ -83,6 +83,14 @@ class OrganizationFilter(AcceptsOrdering, MultiWordSearchFilterSet):
             )
             queryset = queryset.annotate(**{"countries__idmc_short_name": Subquery(sort_key)})
         return queryset
+
+
+class SourceTypeFilter(django_filters.FilterSet):
+    ids = IDListFilter(field_name="id")
+
+    class Meta:
+        model = SourceType
+        fields = []
 
 
 class OrganizationKindFilter(django_filters.FilterSet):
