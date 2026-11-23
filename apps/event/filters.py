@@ -128,32 +128,23 @@ class EventFilter(AcceptsOrdering, MultiWordSearchFilterSet):
             return qs.filter(event_type__in=[Crisis.CRISIS_TYPE.get(item).value for item in value])
         return qs
 
-    def filter_hazard_intensity_units(self, qs, name, value):
-        if not value:
-            return qs
-        if isinstance(value[0], int):
-            # internal filtering
-            return qs.filter(hazard_intensity_unit__in=value)
-        units = [Event.HAZARD_INTENSITY_UNIT.get(item) for item in value]
-        return qs.filter(hazard_intensity_unit__in=[unit.value for unit in units if unit is not None])
-
-    def filter_hazard_source_names(self, qs, name, value):
-        names = [item.strip() for item in value or [] if item and item.strip()]
-        if not names:
+    def _filter_iexact_any(self, qs, field, value):
+        items = [item.strip() for item in value or [] if item and item.strip()]
+        if not items:
             return qs
         condition = Q()
-        for item in names:
-            condition |= Q(hazard_source_name__iexact=item)
+        for item in items:
+            condition |= Q(**{f"{field}__iexact": item})
         return qs.filter(condition)
 
+    def filter_hazard_intensity_units(self, qs, name, value):
+        return self._filter_iexact_any(qs, "hazard_intensity_unit", value)
+
+    def filter_hazard_source_names(self, qs, name, value):
+        return self._filter_iexact_any(qs, "hazard_source_name", value)
+
     def filter_hazard_footprint_geometry_types(self, qs, name, value):
-        if not value:
-            return qs
-        if isinstance(value[0], int):
-            # internal filtering
-            return qs.filter(hazard_footprint_geometry_type__in=value)
-        types = [Event.HAZARD_FOOTPRINT_GEOMETRY_TYPE.get(item) for item in value]
-        return qs.filter(hazard_footprint_geometry_type__in=[item.value for item in types if item is not None])
+        return self._filter_iexact_any(qs, "hazard_footprint_geometry_type", value)
 
     def filter_review_status(self, qs, name, value):
         # Filter out *_BUT_CHANGED values from user input
