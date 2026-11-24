@@ -8,7 +8,7 @@ After (take_snapshot):
 Before (take_before_snapshot), read with raw SQL from the database not yet migrated, where the kind
 still has its reliability column:
 - organizations.csv: the same columns, plus reliability
-- figures.csv: figure_id, reliability, idu_source_wording (as the code before E7 wrote them)
+- figures.csv: figure_id, reliability, idu_source_wording (as the code before the reclassification wrote them)
 
 Levels are numbers (1 = High, 3 = Low).
 
@@ -27,7 +27,6 @@ import typing
 from django.core.management.base import CommandError
 from django.db import connection
 
-from apps.contrib.management.base.snapshot import no_log
 from apps.entry.models import Figure
 from apps.entry.utils import format_source, join_with_and
 from apps.organization.models import Organization, OrganizationKind, SourceType
@@ -76,7 +75,6 @@ def _write_csv(path, columns, rows, label: str, log: Log) -> int:
 
 def _take(out_dir, files, log: Log) -> typing.Dict[str, int]:
     """files: (label, file name, what one row is, columns, rows) for each CSV."""
-    os.makedirs(out_dir, exist_ok=True)
     counts = {}
     for label, file_name, row_is, columns, rows in files:
         log("step", f"Writing {file_name}: one row per {row_is} ({', '.join(columns)})")
@@ -101,7 +99,9 @@ def _organization_rows():
 
 def _figure_rows():
     classifications = dict(
-        Figure.objects.annotate(**Figure.annotate_sources_classification()).values_list("id", "sources_classification")
+        Figure.objects.annotate(**Figure.annotate_source_type_classification()).values_list(
+            "id", "source_type_classification"
+        )
     )
     # Sources in a fixed order, so the IDU wording does not depend on the database's row order.
     sources = (
@@ -129,7 +129,7 @@ def _figure_rows():
         yield [figure_id, classifications[figure_id], wording]
 
 
-def take_snapshot(out_dir, log: Log = no_log) -> typing.Dict[str, int]:
+def take_snapshot(out_dir, log: Log) -> typing.Dict[str, int]:
     """The snapshot of the database after the organization migrations (0013, 0014)."""
     if not _is_migrated():
         raise CommandError(
@@ -149,12 +149,12 @@ def take_snapshot(out_dir, log: Log = no_log) -> typing.Dict[str, int]:
 # Before: the database not yet migrated The models no longer have the kind's
 # reliability, so these read it with raw SQL.
 
-# OrganizationKind.reliability before E7 (0 = Low, 1 = Medium, 2 = High).
+# OrganizationKind.reliability before the reclassification (0 = Low, 1 = Medium, 2 = High).
 RELIABILITY_LABELS = {0: "Low", 1: "Medium", 2: "High"}
 
 
 def _figure_reliability(reliabilities: typing.Sequence[int]) -> str:
-    """A figure's reliability before E7: its sources' range, e.g. "Low to high"; "" with none."""
+    """A figure's reliability before the reclassification: its sources' range, e.g. "Low to high"; "" with none."""
     if not reliabilities:
         return ""
     low, high = RELIABILITY_LABELS[min(reliabilities)], RELIABILITY_LABELS[max(reliabilities)]
@@ -162,7 +162,7 @@ def _figure_reliability(reliabilities: typing.Sequence[int]) -> str:
 
 
 def _format_source_before(sources: typing.Sequence[typing.Tuple[str, typing.Optional[str]]]) -> str:
-    """The IDU source wording before E7, from (name, kind name): copy of the old format_source."""
+    """The IDU source wording before the reclassification, from (name, kind name): copy of the old format_source."""
     old_phrases = (
         ("Local Authority", "local authorities"),
         ("Government", "national authorities"),
@@ -228,7 +228,7 @@ def _figure_rows_before():
         yield [figure_id, reliability, wording]
 
 
-def take_before_snapshot(out_dir, log: Log = no_log) -> typing.Dict[str, int]:
+def take_before_snapshot(out_dir, log: Log) -> typing.Dict[str, int]:
     """The snapshot of the database before the organization migrations (0013, 0014) run."""
     if _is_migrated():
         raise CommandError(

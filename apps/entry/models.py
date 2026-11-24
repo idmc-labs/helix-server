@@ -270,7 +270,7 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
             "id",
             "modified_at",
             "role",
-            "sources_classification",
+            "source_type_classification",
             "stock_date",
             "stock_reporting_date",
             "term",
@@ -962,14 +962,10 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
         }
 
     @classmethod
-    def annotate_sources_classification(cls):
-        """Source Type Classification of a figure: the lowest classification among its sources.
-
-        Level 1 is High and Level 3 is Low, so the lowest classification is the highest level
-        number. One value per figure (SourceType.SOURCE_TYPE_CLASSIFICATION); null when no source has a classification.
-        """
+    def annotate_source_type_classification(cls):
+        """The highest level number among the sources, which is the least reliable level."""
         return {
-            "sources_classification": Max(
+            "source_type_classification": Max(
                 "sources__organization_kind__source_type__level",
                 output_field=models.IntegerField(),
             ),
@@ -1142,7 +1138,7 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
             publishers_name="Publishers",
             sources_name="Sources",
             sources_type="Sources type",
-            sources_classification="Source type classification",
+            source_type_classification="Source type classification",
             sources_methodology="Sources methodology",
             source_excerpt="Source excerpt",
             entry_url_or_document_url="Source url",
@@ -1192,7 +1188,7 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
         values = (
             figures.annotate(
                 **Figure.annotate_stock_and_flow_dates(),
-                **Figure.annotate_sources_classification(),
+                **Figure.annotate_source_type_classification(),
                 hulk_uuid=models.F("hulkfigure__uuid"),
                 centroid_lat=RawSQL("country_country.centroid[2]", params=()),
                 centroid_lon=RawSQL("country_country.centroid[1]", params=()),
@@ -1306,7 +1302,9 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
                 "category": get_enum_label("category", Figure.FIGURE_CATEGORY_TYPES),
                 "displacement_occurred": get_enum_label("displacement_occurred", Figure.DISPLACEMENT_OCCURRED),
                 "figure_cause": get_enum_label("figure_cause", Crisis.CRISIS_TYPE),
-                "sources_classification": get_enum_label("sources_classification", SourceType.SOURCE_TYPE_CLASSIFICATION),
+                "source_type_classification": get_enum_label(
+                    "source_type_classification", SourceType.SOURCE_TYPE_CLASSIFICATION
+                ),
                 "source_document": generate_full_media_url(datum["source_document"], absolute=True),
                 "centroid": datum["centroid"],
                 "entry_link": urljoin(settings.FRONTEND_BASE_URL, f"entries/{datum['entry__id']}"),

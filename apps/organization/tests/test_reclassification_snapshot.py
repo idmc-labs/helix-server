@@ -109,7 +109,7 @@ class TestReclassificationBeforeSnapshot(HelixTestCase):
                 "figure_id": str(self.mixed.id),
                 # Low (NGO) to High (Ministry); the source with no kind is left out.
                 "reliability": "Low to high",
-                # The wording before E7: old kind names collapse to fixed phrases.
+                # The wording before the reclassification: old kind names collapse to fixed phrases.
                 "idu_source_wording": "local authorities, national authorities, NGO, and Unknown",
             },
         )

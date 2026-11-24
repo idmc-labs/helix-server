@@ -175,8 +175,8 @@ class FigureType(RelationBatchedDjangoObjectType):
     flow_start_date = graphene.Date()
     flow_end_date = graphene.Date()
     geolocations = graphene.String()
-    sources_classification = graphene.Field(SourceTypeLevelEnum)
-    sources_classification_display = graphene.String()
+    source_type_classification = graphene.Field(SourceTypeLevelEnum)
+    source_type_classification_display = graphene.String()
     review_status = graphene.Field(FigureReviewStatusEnum)
     review_status_display = EnumDescription(source="get_review_status_display")
     last_review_comment_status = graphene.List(graphene.NonNull(FigureLastReviewCommentStatusType))
@@ -214,11 +214,11 @@ class FigureType(RelationBatchedDjangoObjectType):
     def resolve_geolocations(root, info, **kwargs):
         return info.context.figure_geolocations_loader.load(root.id)
 
-    def resolve_sources_classification(root, info, **kwargs):
-        return info.context.figure_sources_classification_loader.load(root.id)
+    def resolve_source_type_classification(root, info, **kwargs):
+        return info.context.figure_source_type_classification_loader.load(root.id)
 
-    def resolve_sources_classification_display(root, info, **kwargs):
-        return info.context.figure_sources_classification_loader.load(root.id).then(
+    def resolve_source_type_classification_display(root, info, **kwargs):
+        return info.context.figure_source_type_classification_loader.load(root.id).then(
             lambda level: get_enum_label(SourceType.SOURCE_TYPE_CLASSIFICATION.get(level)) if level is not None else None
         )
 

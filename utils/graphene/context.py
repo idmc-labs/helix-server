@@ -21,8 +21,7 @@ from apps.crisis.dataloaders import (
 from apps.entry.dataloaders import (
     FigureGeoLocationLoader,
     FigureLastReviewCommentStatusLoader,
-    FigureSourcesClassification,
-    FigureSourcesReliability,
+    FigureSourceTypeClassification,
     FigureTypologyLoader,
 )
 from apps.event.dataloaders import (
@@ -192,14 +191,9 @@ class GQLContext:
     def figure_geolocations_loader(self):
         return FigureGeoLocationLoader()
 
-    # NOTE: deprecated, will be removed after A7.2.3 (E7). Use figure_sources_classification_loader.
     @cached_property
-    def figure_sources_reliability_loader(self):
-        return FigureSourcesReliability()
-
-    @cached_property
-    def figure_sources_classification_loader(self):
-        return FigureSourcesClassification()
+    def figure_source_type_classification_loader(self):
+        return FigureSourceTypeClassification()
 
     @cached_property
     def last_review_comment_status_loader(self):

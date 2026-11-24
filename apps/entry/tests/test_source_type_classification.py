@@ -16,7 +16,7 @@ from utils.tests import HelixGraphQLTestCase, create_user_with_role
 LEVEL = SourceType.SOURCE_TYPE_CLASSIFICATION
 
 
-class TestFigureSourcesClassification(HelixGraphQLTestCase):
+class TestFigureSourceTypeClassification(HelixGraphQLTestCase):
     @classmethod
     def setUpTestData(cls):
         government = SourceType.objects.create(name="Government (test)", level=LEVEL.LEVEL_1)
@@ -64,8 +64,8 @@ class TestFigureSourcesClassification(HelixGraphQLTestCase):
     def _levels(self):
         return dict(
             Figure.objects.filter(id__in=[f.id for f in self.figures])
-            .annotate(**Figure.annotate_sources_classification())
-            .values_list("id", "sources_classification")
+            .annotate(**Figure.annotate_source_type_classification())
+            .values_list("id", "source_type_classification")
         )
 
     def test_lowest_classification_wins(self):
@@ -85,16 +85,16 @@ class TestFigureSourcesClassification(HelixGraphQLTestCase):
 
     def test_ordering(self):
         ids = [self.only_high.id, self.only_medium.id, self.high_and_low.id]
-        qs = FigureExtractionFilterSet(data={}, ordering="sources_classification").qs.filter(id__in=ids)
-        self.assertEqual(list(qs.order_by("sources_classification").values_list("id", flat=True)), ids)
-        self.assertEqual(list(qs.order_by("-sources_classification").values_list("id", flat=True)), ids[::-1])
+        qs = FigureExtractionFilterSet(data={}, ordering="source_type_classification").qs.filter(id__in=ids)
+        self.assertEqual(list(qs.order_by("source_type_classification").values_list("id", flat=True)), ids)
+        self.assertEqual(list(qs.order_by("-source_type_classification").values_list("id", flat=True)), ids[::-1])
 
     def test_graphql_field(self):
         self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
         response = self.query(
             """
             query($id: ID!) {
-                figure(id: $id) { sourcesClassification sourcesClassificationDisplay }
+                figure(id: $id) { sourceTypeClassification sourceTypeClassificationDisplay }
             }
             """,
             variables={"id": str(self.high_and_low.id)},
@@ -102,7 +102,7 @@ class TestFigureSourcesClassification(HelixGraphQLTestCase):
         self.assertResponseNoErrors(response)
         self.assertEqual(
             json.loads(response.content)["data"]["figure"],
-            {"sourcesClassification": "LEVEL_3", "sourcesClassificationDisplay": "Low"},
+            {"sourceTypeClassification": "LEVEL_3", "sourceTypeClassificationDisplay": "Low"},
         )
 
     def test_range_values_are_gone(self):
@@ -113,8 +113,8 @@ class TestFigureSourcesClassification(HelixGraphQLTestCase):
     def test_export_column(self):
         data = Figure.get_figure_excel_sheets_data(Figure.objects.filter(id__in=[self.high_and_low.id, self.no_sources.id]))
         headers = data["headers"]
-        self.assertEqual(headers["sources_classification"], "Source type classification")
+        self.assertEqual(headers["source_type_classification"], "Source type classification")
         self.assertNotIn("sources_reliability", headers)
         rows = {row["id"]: data["transformer"](row) for row in data["data"]}
-        self.assertEqual(rows[self.high_and_low.id]["sources_classification"], "Low")
-        self.assertIsNone(rows[self.no_sources.id]["sources_classification"])
+        self.assertEqual(rows[self.high_and_low.id]["source_type_classification"], "Low")
+        self.assertIsNone(rows[self.no_sources.id]["source_type_classification"])
