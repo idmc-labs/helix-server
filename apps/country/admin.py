@@ -7,6 +7,7 @@ from apps.country.models import (
     CountryRegion,
     GeographicalGroup,
     HouseholdSize,
+    SaddPopulation,
     Summary,
 )
 
@@ -26,6 +27,21 @@ class HouseholdSizeAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related("country")
+
+
+@admin.register(SaddPopulation)
+class SaddPopulationAdmin(admin.ModelAdmin):
+    list_display = ("id", "country", "year", "sex", "is_active", "created_at", "created_by")
+    list_filter = (
+        AutocompleteFilterFactory("Country", "country"),
+        "year",
+        "sex",
+        "is_active",
+    )
+    readonly_fields = ("created_at", "modified_at", "created_by", "last_modified_by")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("country", "created_by", "last_modified_by")
 
 
 admin.site.register(GeographicalGroup)
