@@ -269,6 +269,7 @@ class ExcelDownload(MetaInformationAbstractModel):
         MONITORING_SUB_REGION = 15
         CLIENT = 16
         AHHS = 17
+        SADD_POPULATION = 18
 
     started_at = models.DateTimeField(
         verbose_name=_("Started at"),
@@ -327,6 +328,7 @@ class ExcelDownload(MetaInformationAbstractModel):
             self.DOWNLOAD_TYPES.MONITORING_SUB_REGION: apps.get_model("country", "MonitoringSubRegion"),
             self.DOWNLOAD_TYPES.CLIENT: apps.get_model("contrib", "Client"),
             self.DOWNLOAD_TYPES.AHHS: apps.get_model("country", "HouseholdSize"),
+            self.DOWNLOAD_TYPES.SADD_POPULATION: apps.get_model("country", "SaddPopulation"),
         }
         model = mapper.get(self.download_type)
         if not model:
