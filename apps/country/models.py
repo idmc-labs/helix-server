@@ -676,6 +676,50 @@ class Summary(MetaInformationArchiveAbstractModel, models.Model):
     summary = models.TextField(verbose_name=_("Summary"), blank=False)
 
 
+class SaddPopulation(ArchiveAbstractModel, MetaInformationAbstractModel):
+    class Sex(enum.Enum):
+        BOTH = 0
+        FEMALE = 1
+        MALE = 2
+
+        __labels__ = {
+            BOTH: _("Both"),
+            FEMALE: _("Female"),
+            MALE: _("Male"),
+        }
+
+    ORDERING_ALLOWLIST = frozenset({"country", "year", "sex", "id", "created_at"})
+
+    country = models.ForeignKey(
+        "Country",
+        verbose_name=_("Country"),
+        related_name="sadd_populations",
+        on_delete=models.PROTECT,
+    )
+    year = models.IntegerField(verbose_name=_("Year"))
+    sex = enum.EnumField(Sex, verbose_name=_("Sex"))
+    is_active = models.BooleanField(verbose_name=_("Is active?"), default=True)
+
+    zero_to_four = models.IntegerField(verbose_name=_("0-4"))
+    five_to_eleven = models.IntegerField(verbose_name=_("5-11"))
+    twelve_to_seventeen = models.IntegerField(verbose_name=_("12-17"))
+    eighteen_to_fiftynine = models.IntegerField(verbose_name=_("18-59"))
+    sixty_plus = models.IntegerField(verbose_name=_("60+"))
+
+    class Meta:
+        permissions = (("upload_sadd_population", "Can upload SADD population data"),)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("country", "year", "sex"),
+                condition=models.Q(is_active=True),
+                name="unique_active_sadd_population",
+            )
+        ]
+
+    def __str__(self):
+        return f"PK:{self.pk}-Country:{self.country_id}-Year:{self.year}-Sex:{self.sex}"
+
+
 class HouseholdSize(ArchiveAbstractModel, MetaInformationAbstractModel):
     # householdSizeList
     ORDERING_ALLOWLIST = frozenset(

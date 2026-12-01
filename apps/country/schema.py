@@ -15,6 +15,7 @@ from apps.country.filters import (
     GeographicalGroupFilter,
     HouseholdSizeFilter,
     MonitoringSubRegionFilter,
+    SaddPopulationFilter,
 )
 from apps.country.models import (
     ContextualAnalysis,
@@ -24,6 +25,7 @@ from apps.country.models import (
     GeographicalGroup,
     HouseholdSize,
     MonitoringSubRegion,
+    SaddPopulation,
     Summary,
 )
 from apps.crisis.enums import CrisisTypeGrapheneEnum
@@ -33,7 +35,7 @@ from utils.graphene.pagination import PageGraphqlPaginationWithoutCount
 from utils.graphene.relation_loaders import RelationBatchedDjangoObjectType
 from utils.graphene.types import CustomDjangoListObjectType
 
-from .enums import HouseholdSizeGapFillingMethodEnum
+from .enums import HouseholdSizeGapFillingMethodEnum, SaddPopulationSexEnum
 
 
 class MonitoringSubRegionType(RelationBatchedDjangoObjectType):
@@ -271,6 +273,36 @@ class HouseholdSizeListType(CustomDjangoListObjectType):
         filterset_class = HouseholdSizeFilter
 
 
+class SaddPopulationType(RelationBatchedDjangoObjectType):
+    class Meta:
+        model = SaddPopulation
+        fields = (
+            "id",
+            "country",
+            "year",
+            "sex",
+            "is_active",
+            "zero_to_four",
+            "five_to_eleven",
+            "twelve_to_seventeen",
+            "eighteen_to_fiftynine",
+            "sixty_plus",
+            "created_at",
+            "created_by",
+            "modified_at",
+            "last_modified_by",
+        )
+
+    sex = graphene.Field(SaddPopulationSexEnum)
+    sex_display = EnumDescription(source="get_sex_display")
+
+
+class SaddPopulationListType(CustomDjangoListObjectType):
+    class Meta:
+        model = SaddPopulation
+        filterset_class = SaddPopulationFilter
+
+
 class Query:
     country = DjangoObjectField(CountryType)
     country_list = DjangoPaginatedListObjectField(
@@ -283,6 +315,9 @@ class Query:
     )
     household_size_list = DjangoPaginatedListObjectField(
         HouseholdSizeListType, pagination=PageGraphqlPaginationWithoutCount(page_size_query_param="pageSize")
+    )
+    sadd_population_list = DjangoPaginatedListObjectField(
+        SaddPopulationListType, pagination=PageGraphqlPaginationWithoutCount(page_size_query_param="pageSize")
     )
     monitoring_sub_region = DjangoObjectField(MonitoringSubRegionType)
     monitoring_sub_region_list = DjangoPaginatedListObjectField(
