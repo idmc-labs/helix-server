@@ -32,7 +32,6 @@ from helix.exceptions import GraphqlNotAllowedException
 from utils.graphene.context import GQLContext
 
 from . import api_urls as rest_urls
-from . import external_urls as external_rest_urls
 
 
 class CustomGraphQLView(FileUploadGraphQLView):
@@ -85,7 +84,7 @@ urlpatterns = [
     re_path("^graphql/?$", csrf_exempt(CustomGraphQLView.as_view())),
     path("health-check/", include("health_check.urls")),
     path("api/", include(rest_urls)),
-    path("external-api/", include(external_rest_urls)),
+    path("external-api/", include("helix.api.external.urls")),
 ]
 
 if settings.DEBUG:

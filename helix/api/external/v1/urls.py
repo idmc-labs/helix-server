@@ -1,5 +1,4 @@
 from django.urls import include, path
-from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
 from apps.entry.views import (
@@ -16,11 +15,6 @@ from apps.gidd.views import (
     DisplacementDataViewSet,
     PublicFigureAnalysisViewSet,
 )
-
-
-class CustomSwaggerView(SpectacularSwaggerView):
-    template_name = "drf_spectular/custom_swagger_ui.html"
-
 
 router = DefaultRouter()
 router.register("countries", CountryViewSet, "countries-view")
@@ -121,7 +115,7 @@ urlpatterns = [
         name="idus-references-json-view",
     ),
     path("gidd/", include(router.urls)),
-    # NOTE: If we do not add these manually, the are not visible in GIDD
+    # NOTE: If we do not add these manually, they are not visible in GIDD
     path(
         "gidd/disaggregations/disaggregation-geojson/",
         DisaggregationViewSet.as_view(
@@ -140,8 +134,4 @@ urlpatterns = [
         ),
         name="disaggregations-export-view",
     ),
-    # OpenAPI
-    path("api-schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("", CustomSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
-    path("docs/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
 ]
