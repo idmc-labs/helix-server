@@ -44,6 +44,20 @@
     .custom-ui-navbar-container {
       margin: 0 auto;
       max-width: 1460px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .custom-ui-navbar-container #api-version-selector {
+      font-family: 'proxima-nova', sans-serif;
+      font-size: 14px;
+      min-height: 36px;
+      padding: 4px 10px;
+      border: 1px solid #d9d9d9;
+      border-radius: 4px;
+      background-color: #fff;
+      color: #193256;
     }
 
     /* Footer */
@@ -335,6 +349,14 @@
         src="https://idmc-general-assets.s3.us-east-1.amazonaws.com/helix-swagger-ui/media/idmc-logo.svg"
         alt="IDMC"
       />
+      <select
+        id="api-version-selector"
+        aria-label="API version"
+        title="Switch between API versions. Each version is documented separately."
+      >
+        <option value="v1">API v1 (stable)</option>
+        <option value="v2">API v2 (preview)</option>
+      </select>
     </div>
   </div>
   {{ block.super }}
@@ -378,5 +400,23 @@
       </div>
     </div>
   </div>
+
+  <script>
+    (function () {
+      // Version selector: one page, one version at a time. Reloads this page
+      // with ?version=vN; the server then points Swagger UI at that
+      // version's schema.
+      var selector = document.getElementById('api-version-selector');
+      if (!selector) {
+        return;
+      }
+      var params = new URLSearchParams(window.location.search);
+      var current = params.get('version') || 'v1';
+      selector.value = current === 'v2' ? 'v2' : 'v1';
+      selector.addEventListener('change', function () {
+        window.location.search = '?version=' + encodeURIComponent(selector.value);
+      });
+    })();
+  </script>
 
 {% endblock %}
