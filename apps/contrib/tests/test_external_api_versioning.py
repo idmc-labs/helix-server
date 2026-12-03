@@ -1,5 +1,4 @@
-"""A2.1.4: per-version schemas, v1 route stability, and the docs version selector.
-
+"""
 The external API serves two versions. v1 keeps its historical, unversioned
 paths (public contract); v2 lives under ``/external-api/v2/``. Each version
 publishes its own schema and no documentation page merges the two.
