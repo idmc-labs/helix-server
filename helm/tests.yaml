@@ -3,3 +3,4 @@ tests:
     - values/operators.yaml
     - values/traefik-middleware.yaml
     - values/alpha.yaml
+    - tests/alpha.yaml
