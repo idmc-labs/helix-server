@@ -34,7 +34,7 @@ class StrictLimitOffsetPagination(GiddLimitOffsetPagination):
         return value
 
     def get_paginated_response(self, data):
-        #NOTE: Skip the parent's `last_updated`, keep DRF's envelope.
+        # NOTE: Skip the parent's `last_updated`, keep DRF's envelope.
         return LimitOffsetPagination.get_paginated_response(self, data)
 
     def get_paginated_response_schema(self, schema):
