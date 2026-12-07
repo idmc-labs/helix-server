@@ -1,3 +1,4 @@
+from django.core.exceptions import ImproperlyConfigured
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import LimitOffsetPagination
 
@@ -5,10 +6,18 @@ from apps.gidd.paginations import GiddLimitOffsetPagination
 
 
 class StrictLimitOffsetPagination(GiddLimitOffsetPagination):
-    """Limit/offset paging that refuses a bad `limit` or `offset` instead of correcting it."""
+    """Limit/offset paging that refuses a bad `limit` or `offset` instead of correcting it.
+
+    A page can also carry metadata about the data it came from, such as when it was generated. The
+    view supplies it: `get_page_metadata()` returns the fields to add to each page, and
+    `page_metadata_schema` describes them for the documentation. A view that supplies neither adds
+    nothing, so a list read live (countries, classifications) carries no such field.
+    """
 
     default_limit = 20
     min_limit = 1
+    view = None
+    envelope_keys = frozenset({"count", "next", "previous", "results"})
 
     def get_limit(self, request):
         raw = request.query_params.get(self.limit_query_param)
@@ -33,12 +42,32 @@ class StrictLimitOffsetPagination(GiddLimitOffsetPagination):
             raise ValidationError({param: [f"Must be {bound}."]})
         return value
 
+    def paginate_queryset(self, queryset, request, view=None):
+        if view is not None:
+            self.view = view
+        return super().paginate_queryset(queryset, request, view)
+
+    def get_page_metadata(self) -> dict:
+        get_metadata = getattr(self.view, "get_page_metadata", None)
+        metadata = dict(get_metadata()) if get_metadata else {}
+        clashing = sorted(set(metadata) & self.envelope_keys)
+        if clashing:
+            raise ImproperlyConfigured(f"Page metadata cannot replace the paging fields: {', '.join(clashing)}.")
+        return metadata
+
     def get_paginated_response(self, data):
         # NOTE: Skip the parent's `last_updated`, keep DRF's envelope.
-        return LimitOffsetPagination.get_paginated_response(self, data)
+        response = LimitOffsetPagination.get_paginated_response(self, data)
+        response.data = {**self.get_page_metadata(), **response.data}
+        return response
 
     def get_paginated_response_schema(self, schema):
-        return LimitOffsetPagination.get_paginated_response_schema(self, schema)
+        schema = LimitOffsetPagination.get_paginated_response_schema(self, schema)
+        metadata_schema = getattr(self.view, "page_metadata_schema", None) or {}
+        if metadata_schema:
+            schema["properties"] = {**metadata_schema, **schema["properties"]}
+            schema["required"] = sorted({*schema.get("required", []), *metadata_schema})
+        return schema
 
     def get_schema_operation_parameters(self, view):
         parameters = super().get_schema_operation_parameters(view)
