@@ -1015,7 +1015,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
     # registered client at runtime via `track_gidd`, so a schema that omits the parameter describes
     # an endpoint nobody can call.
     #
-    # Only the two export actions are routed (helix/external_urls.py). This was a
+    # Only the two export actions are routed (helix/api/external/v1/urls.py). This was a
     # ListOnlyViewSetMixin with pagination_class = None — an UNPAGINATED list over the whole
     # GiddFigure table, unrouted but one router.register away from shipping; drop the list
     # action instead of leaving the footgun.

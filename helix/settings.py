@@ -769,7 +769,7 @@ def spectacular_param_sorter(value):
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "IDMC API documentation",
-    "DESCRIPTION": Path("docs/main/description.md").read_text(),
+    "DESCRIPTION": (Path(BASE_DIR) / "docs" / "external-api" / "v1" / "description.md").read_text(),
     "TOS": "https://www.internal-displacement.org/terms-of-use/",
     "LICENSE": {
         "name": "Creative Commons Attribution-Non-Commercial-Share Alike 3.0 IGO",
@@ -795,6 +795,10 @@ SPECTACULAR_SETTINGS = {
     ],
     "SERVE_INCLUDE_SCHEMA": False,
     "PREPROCESSING_HOOKS": ["helix.openapi.preprocessing_filter_spec"],
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",  # drf-spectacular default
+        "helix.openapi.postprocessing_version_info",
+    ],
     "SORT_OPERATIONS": True,
     "SORT_OPERATION_PARAMETERS": spectacular_param_sorter,
     # 'ENABLE_LIST_MECHANICS_ON_NON_2XX': True,
