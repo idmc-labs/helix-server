@@ -2,8 +2,14 @@ import typing
 from datetime import date
 from itertools import product
 
+from django.db.models import Q
+
 from apps.country.models import Country
+from apps.crisis.models import Crisis
+from apps.entry.models import Figure
+from apps.extraction.filters import ReportFigureExtractionFilterSet
 from apps.report.management.common_helper import BaseReportCommand
+from apps.report.models import Report
 
 
 class Command(BaseReportCommand):
@@ -48,6 +54,11 @@ class Command(BaseReportCommand):
             nargs="+",
             help="Categories to include during report generation.",
         )
+        parser.add_argument(
+            "--only-with-data",
+            action="store_true",
+            help="Skip reports that would contain no figures.",
+        )
 
     REPORT_CATEGORIES_LABEL: typing.Dict[str, str] = {
         "NEW_DISPLACEMENT": "ND",
@@ -88,6 +99,8 @@ class Command(BaseReportCommand):
             return 1
         countries = [all_countries_map[country_iso3_code] for country_iso3_code in country_iso3_codes]
 
+        only_with_data: bool = kwargs.get("only_with_data", False)
+
         tasks = product(countries, causes, categories, report_years)
         for task in tasks:
             country, cause, category, report_year = task
@@ -98,6 +111,12 @@ class Command(BaseReportCommand):
                 f"GRID {report_year + 1} - {country['name']} ({self.REPORT_CATEGORIES_LABEL[category]}) "
                 f"- {self.REPORT_CAUSES_LABEL[cause]}"
             )
+            if self.report_exists(name, country["id"], cause, category, start_year, end_year):
+                self.stdout.write(f"Skipping existing report: {name}")
+                continue
+            if only_with_data and not self.has_figures(country["id"], cause, category, start_year, end_year):
+                self.stdout.write(f"Skipping report with no figures: {name}")
+                continue
             variables = {
                 "report": {
                     "name": name,
@@ -114,3 +133,27 @@ class Command(BaseReportCommand):
                 self.handle_report_generation(variables)
             except Exception as e:
                 self.stdout.write(self.style.ERROR(f"Report generation failed variables: {variables}, error: {e}"))
+
+    @staticmethod
+    def report_exists(name: str, country_id: int, cause: str, category: str, start_date: date, end_date: date) -> bool:
+        """A report exists if it has the same name, or the same country, cause, category and dates."""
+        same_filters = Q(
+            filter_figure_countries=country_id,
+            filter_figure_categories=[Figure.FIGURE_CATEGORY_TYPES.get(category)],
+            filter_figure_crisis_types=[Crisis.CRISIS_TYPE.get(cause)],
+            filter_figure_start_after=start_date,
+            filter_figure_end_before=end_date,
+        )
+        return Report.objects.filter(Q(name=name) | same_filters).exists()
+
+    @staticmethod
+    def has_figures(country_id: int, cause: str, category: str, start_date: date, end_date: date) -> bool:
+        filter_kwargs = {
+            "filter_figure_start_after": start_date,
+            "filter_figure_end_before": end_date,
+            "filter_figure_countries": [country_id],
+            "filter_figure_categories": [category],
+            "filter_figure_crisis_types": [cause],
+            "filter_figure_roles": ["RECOMMENDED"],
+        }
+        return ReportFigureExtractionFilterSet(data=filter_kwargs).qs.exists()

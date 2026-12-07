@@ -28,6 +28,6 @@ class Command(BaseReportCommand):
                 }
             }
             try:
-                self.handle_report_generation(variables, "generic_grid_report")
+                self.handle_report_generation(variables)
             except Exception as e:
                 self.stdout.write(self.style.ERROR(f"Report generation failed variables: {variables}, error: {e}"))
