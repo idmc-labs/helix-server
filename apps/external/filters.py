@@ -98,7 +98,7 @@ class KeyFilter(django_filters.Filter):
     `multiple=True` takes comma-separated keys, matched with `__in`.
 
         cause = KeyFilter(keys=CRISIS_TYPE_PUBLIC)
-        release_environment = KeyFilter(keys=ReleaseMetadata.ReleaseEnvironment, method="no_op")
+        cause_key = KeyFilter(keys=CRISIS_TYPE_PUBLIC, method="filter_cause_key")  # method gets "CONFLICT"
     """
 
     field_class = KeyField

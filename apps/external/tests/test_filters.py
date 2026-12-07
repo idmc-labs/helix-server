@@ -13,7 +13,7 @@ from apps.external.exceptions import ErrorShapeMixin
 from apps.external.filters import ContainsFilter, Iso3Filter, KeyFilter, MultiValueFilter, SortFilter, StrictFilterSet
 from apps.external.paginations import StrictLimitOffsetPagination
 from apps.gidd.enums import CRISIS_TYPE_PUBLIC
-from apps.gidd.models import GiddEventDisplacement, ReleaseMetadata
+from apps.gidd.models import GiddEventDisplacement
 
 
 class CountryView(ErrorShapeMixin, generics.ListAPIView):
@@ -141,7 +141,7 @@ class TestStrictFilterSet(SimpleTestCase):
 class KeyFilterSet(StrictFilterSet):
     cause = KeyFilter(keys=CRISIS_TYPE_PUBLIC)
     causes = KeyFilter(field_name="cause", keys=CRISIS_TYPE_PUBLIC, multiple=True)
-    release_environment = KeyFilter(keys=ReleaseMetadata.ReleaseEnvironment, method="capture")
+    cause_key = KeyFilter(keys=CRISIS_TYPE_PUBLIC, method="capture")
     hazard = KeyFilter(field_name="hazard_type", keys=lambda: {"FLOOD": 7, "STORM": 8})
 
     class Meta:
@@ -180,10 +180,10 @@ class TestKeyFilter(SimpleTestCase):
         )
 
     def test_method_receives_canonical_key(self):
-        filterset = key_filterset(release_environment="pre_release")
+        filterset = key_filterset(cause_key="disaster")
         self.assertTrue(filterset.is_valid(), filterset.errors)
         filterset.qs
-        self.assertEqual(filterset.captured, "PRE_RELEASE")
+        self.assertEqual(filterset.captured, "DISASTER")
 
     def test_keys_read_from_a_callable(self):
         self.assertEqual(key_lookups(hazard="flood"), {("hazard_type", "exact", 7)})
