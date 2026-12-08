@@ -1,5 +1,6 @@
 import datetime
 import logging
+from collections import defaultdict
 
 from django.contrib.postgres.aggregates.general import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
@@ -20,7 +21,8 @@ from django.utils import timezone
 from django_cte import With
 
 from apps.common.utils import EXTERNAL_TUPLE_SEPARATOR
-from apps.country.models import Country, SaddPopulation
+from apps.country.models import SaddPopulation
+from apps.crisis.models import Crisis
 from apps.entry.models import Figure
 from apps.event.models import Event, EventCode
 from apps.report.models import Report
@@ -192,146 +194,54 @@ def update_public_figure_analysis():
     PublicFigureAnalysis.objects.bulk_create(data)
 
 
-def update_idps_sadd_estimates_country_names():
-    country_name_map = {
-        country["id"]: country["idmc_short_name"] for country in Country.objects.values("id", "idmc_short_name")
-    }
-    estimates = list(IdpsSaddEstimate.objects.all())
-    for obj in estimates:
-        obj.country_name = country_name_map.get(obj.country_id)
-    IdpsSaddEstimate.objects.bulk_update(estimates, ["country_name"], batch_size=2000)
-
-
-_AGE_BANDS = ("zero_to_four", "five_to_eleven", "twelve_to_seventeen", "eighteen_to_fiftynine", "sixty_plus")
-
-# Maps SaddPopulation.Sex enum to the string stored in IdpsSaddEstimate.sex.
-_SEX_LABEL = {
-    SaddPopulation.Sex.BOTH: "Both sexes",
-    SaddPopulation.Sex.FEMALE: "Female",
-    SaddPopulation.Sex.MALE: "Male",
-}
-
-
 def build_gidd_sadd_population(gidd_years):
     """Copy active SaddPopulation rows for the given GIDD report years into GiddSaddPopulation.
 
     The table must be empty when this is called; _generate_gidd_data deletes it up front.
     """
     rows = SaddPopulation.objects.filter(is_active=True, year__in=gidd_years).values(
-        "country_id", "year", "sex", *_AGE_BANDS
+        "country_id", "year", "sex", *SaddPopulation.AGE_BAND_FIELDS
     )
     GiddSaddPopulation.objects.bulk_create([GiddSaddPopulation(**row) for row in rows])
 
 
 def build_idps_sadd_estimates():
-    """Derive IdpsSaddEstimate from GiddSaddPopulation and GiddDisplacement.
+    """Split each country, year and cause total of IDPs by sex and age band.
 
-    For each (country, year, cause) with total_displacement, age bands are:
-        round(total_displacement * band_pop_sex / total_pop_both)
-    where total_pop_both is the sum of all age bands for the BOTH sex row.
-
-    A country-year with no BOTH population row gets null age bands for all three sex rows.
-
-    The table must be empty when this is called; _generate_gidd_data deletes it up front.
+    A band is round(total * band population / population of both sexes): multiplied first, then divided,
+    with exact halves rounded to the even number. The rounding difference of both sexes goes to the 18-59 band,
+    and male is both sexes minus female. Without population the bands are null. Rows with only zeros are left out.
     """
-    # Index: (country_id, year) → {sex → {band: count}}
-    pop_index = {}
-    for pop in GiddSaddPopulation.objects.all():
-        key = (pop.country_id, pop.year)
-        if key not in pop_index:
-            pop_index[key] = {}
-        pop_index[key][pop.sex] = {band: getattr(pop, band) for band in _AGE_BANDS}
+    Sex, AGE_BANDS = SaddPopulation.Sex, SaddPopulation.AGE_BAND_FIELDS
+    populations = defaultdict(dict)
+    for population in GiddSaddPopulation.objects.filter(sex__in=[Sex.BOTH, Sex.FEMALE]):
+        bands = [getattr(population, band) for band in AGE_BANDS]
+        populations[population.country_id, population.year][population.sex] = bands
 
-    # Aggregate displacement totals; iso3/country_name are functionally dependent on country_id.
-    disp_rows = list(
-        GiddDisplacement.objects.values("country_id", "iso3", "country_name", "year", "cause")
+    totals = (
+        GiddDisplacement.objects.filter(cause__in=[Crisis.CRISIS_TYPE.CONFLICT, Crisis.CRISIS_TYPE.DISASTER])
+        .values("country_id", "iso3", "country_name", "year", "cause")
         .annotate(total_displacement=Sum("total_displacement"))
+        .filter(total_displacement__gt=0)
         .order_by()
     )
-
-    to_create = []
-
-    for row in disp_rows:
-        cid = row["country_id"]
-        year = row["year"]
-        cause = row["cause"]
-        total_disp = row["total_displacement"]
-        iso3 = row["iso3"]
-        country_name = row["country_name"]
-
-        if total_disp is None:
-            continue
-
-        pop = pop_index.get((cid, year))
-        both_bands = pop.get(SaddPopulation.Sex.BOTH) if pop else None
-        total_both = sum(both_bands.values()) if both_bands else 0
-
-        if not both_bands or total_both == 0:
-            for sex_label in _SEX_LABEL.values():
-                to_create.append(
-                    IdpsSaddEstimate(
-                        country_id=cid,
-                        iso3=iso3,
-                        country_name=country_name,
-                        year=year,
-                        cause=cause,
-                        sex=sex_label,
-                    )
-                )
-            continue
-
-        # Build initial per-sex estimates for this (country, year, cause)
-        instances = {}
-        for sex, sex_label in _SEX_LABEL.items():
-            sex_bands = pop.get(sex)
-            if sex_bands is None:
-                instances[sex_label] = IdpsSaddEstimate(
-                    country_id=cid,
-                    iso3=iso3,
-                    country_name=country_name,
-                    year=year,
-                    cause=cause,
-                    sex=sex_label,
-                )
-            else:
-                instances[sex_label] = IdpsSaddEstimate(
-                    country_id=cid,
-                    iso3=iso3,
-                    country_name=country_name,
-                    year=year,
-                    cause=cause,
-                    sex=sex_label,
-                    **{band: round(total_disp * sex_bands[band] / total_both) for band in _AGE_BANDS},
-                )
-
-        # Balance the Both sexes estimates against the total displacement:
-        # add the residual to the 18-59 band so the bands sum to total_disp.
-        both = instances["Both sexes"]
-        if all(getattr(both, band) is not None for band in _AGE_BANDS):
-            band_sum = sum(getattr(both, band) for band in _AGE_BANDS)
-            adjustment = total_disp - band_sum
-            if adjustment != 0:
-                setattr(
-                    both,
-                    "eighteen_to_fiftynine",
-                    getattr(both, "eighteen_to_fiftynine") + adjustment,
-                )
-
-        # Male = Both - Female for each age band (overwrites independent male estimate).
-        both = instances["Both sexes"]
-        female = instances["Female"]
-        male = instances["Male"]
-        if all(getattr(both, band) is not None for band in _AGE_BANDS) and all(
-            getattr(female, band) is not None for band in _AGE_BANDS
-        ):
-            for band in _AGE_BANDS:
-                setattr(male, band, getattr(both, band) - getattr(female, band))
-
-        for instance in instances.values():
-            to_create.append(instance)
-
-    if to_create:
-        IdpsSaddEstimate.objects.bulk_create(to_create)
+    estimates = []
+    for row in totals:
+        total = row.pop("total_displacement")
+        population = populations[row["country_id"], row["year"]]
+        population_total = sum(population.get(Sex.BOTH, []))
+        if population_total and Sex.FEMALE in population:
+            both, female = (
+                [round(total * band / population_total) for band in population[sex]] for sex in (Sex.BOTH, Sex.FEMALE)
+            )
+            both[AGE_BANDS.index("eighteen_to_fiftynine")] += total - sum(both)
+            male = [b - f for b, f in zip(both, female)]
+        else:
+            both = female = male = [None] * len(AGE_BANDS)
+        for sex, bands in (("Both sexes", both), ("Female", female), ("Male", male)):
+            if bands[0] is None or any(bands):
+                estimates.append(IdpsSaddEstimate(**row, sex=sex, **dict(zip(AGE_BANDS, bands))))
+    IdpsSaddEstimate.objects.bulk_create(estimates)
 
 
 def enum_label_text(value):

@@ -1,15 +1,11 @@
-"""Tests for the SADD estimation pipeline (A8.2.2 / A8.2.3).
-
-Pins the rounding rule, null-row handling, and year coverage so a later change
-to any of those silently breaks this file first.
-"""
+"""The rounding rule, null rows and year coverage of the SADD estimates."""
 
 from django.test import TestCase
 
 from apps.country.models import SaddPopulation
 from apps.crisis.models import Crisis
 from apps.gidd.models import GiddDisplacement, GiddSaddPopulation, IdpsSaddEstimate
-from apps.gidd.tasks import _AGE_BANDS, _SEX_LABEL, build_gidd_sadd_population, build_idps_sadd_estimates
+from apps.gidd.tasks import build_gidd_sadd_population, build_idps_sadd_estimates
 from utils.factories import CountryFactory
 
 
@@ -129,9 +125,7 @@ class TestRoundingRule(TestCase):
         self.assertEqual(row.eighteen_to_fiftynine, 60)
         self.assertEqual(row.sixty_plus, 40)
 
-    def test_banker_rounding_half_to_even(self):
-        # 500 * 1 / 2 = 250 exactly — no rounding needed here, so test a fractional case.
-        # Use total_displacement=1 and band_pop=1, total_both=3: 1/3 rounds to 0.
+    def test_all_rounded_bands_zero_puts_the_total_in_18_59(self):
         GiddSaddPopulation.objects.all().delete()
         GiddDisplacement.objects.all().delete()
         # BOTH: bands sum=3
@@ -199,6 +193,27 @@ class TestRoundingRule(TestCase):
         self.assertEqual(sexes, {"Both sexes", "Male", "Female"})
 
 
+class TestSkippedRows(TestCase):
+    def setUp(self):
+        self.country = CountryFactory.create(iso3="TST")
+        _make_sadd_pop(self.country, 2020, SaddPopulation.Sex.BOTH, [3, 3, 3, 3, 3])
+        _make_sadd_pop(self.country, 2020, SaddPopulation.Sex.FEMALE, [0, 0, 0, 1, 0])
+
+    def test_cause_other_has_no_estimates(self):
+        _make_displacement(self.country, 2020, Crisis.CRISIS_TYPE.OTHER, 100)
+        build_idps_sadd_estimates()
+        self.assertFalse(IdpsSaddEstimate.objects.exists())
+
+    def test_rows_with_only_zeros_are_left_out(self):
+        _make_displacement(self.country, 2020, Crisis.CRISIS_TYPE.DISASTER, 5)
+        _make_displacement(self.country, 2020, Crisis.CRISIS_TYPE.CONFLICT, 0)
+        build_idps_sadd_estimates()
+        self.assertEqual(
+            set(IdpsSaddEstimate.objects.values_list("cause", "sex")),
+            {(Crisis.CRISIS_TYPE.DISASTER, "Both sexes"), (Crisis.CRISIS_TYPE.DISASTER, "Male")},
+        )
+
+
 class TestNullRows(TestCase):
     """A country-year with displacement but no population gets null age bands."""
 
@@ -212,7 +227,7 @@ class TestNullRows(TestCase):
         rows = IdpsSaddEstimate.objects.filter(year=2020)
         self.assertEqual(rows.count(), 3)
         for row in rows:
-            for band in _AGE_BANDS:
+            for band in SaddPopulation.AGE_BAND_FIELDS:
                 self.assertIsNone(getattr(row, band), f"{band} should be null for missing population")
 
 
@@ -261,9 +276,3 @@ class TestBuildGiddSaddPopulation(TestCase):
         )
         build_gidd_sadd_population([2020])
         self.assertEqual(GiddSaddPopulation.objects.count(), 0)
-
-    def test_sex_label_mapping_covers_all_three_sexes(self):
-        self.assertEqual(set(_SEX_LABEL.values()), {"Both sexes", "Male", "Female"})
-        self.assertIn(SaddPopulation.Sex.BOTH, _SEX_LABEL)
-        self.assertIn(SaddPopulation.Sex.MALE, _SEX_LABEL)
-        self.assertIn(SaddPopulation.Sex.FEMALE, _SEX_LABEL)
