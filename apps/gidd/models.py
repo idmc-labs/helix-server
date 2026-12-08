@@ -9,6 +9,7 @@ from django_enumfield import enum
 
 from apps.contrib.commons import DATE_ACCURACY
 from apps.contrib.models import MetaInformationAbstractModel
+from apps.country.models import SaddPopulation
 from apps.crisis.models import Crisis
 from apps.entry.models import Entry, Figure
 from utils.fields import UnbleachedTextField
@@ -43,6 +44,8 @@ class StatusLog(models.Model):
     triggered_at = models.DateTimeField(verbose_name="Triggered at", auto_now_add=True)
     completed_at = models.DateTimeField(verbose_name="Completed at", null=True, blank=True)
     status = enum.EnumField(verbose_name=_("Status"), enum=Status, default=Status.PENDING)
+    # List of {"iso3": str, "year": int} for country-years that had displacement but no population.
+    no_population_country_years = models.JSONField(null=True, blank=True)
 
     # A run that died without flipping its status (killed worker: the transaction
     # rolls back but the PENDING log row survives) must not block triggers, and the
@@ -220,6 +223,28 @@ class IdpsSaddEstimate(models.Model):
 
     def __str__(self):
         return self.iso3
+
+
+class GiddSaddPopulation(models.Model):
+    """Snapshot of active SaddPopulation rows for GIDD report years, rebuilt on each release."""
+
+    country = models.ForeignKey(
+        "country.Country",
+        related_name="gidd_sadd_populations",
+        on_delete=models.PROTECT,
+        verbose_name=_("Country"),
+    )
+    year = models.IntegerField(verbose_name=_("Year"))
+    sex = enum.EnumField(SaddPopulation.Sex, verbose_name=_("Sex"))
+
+    zero_to_four = models.IntegerField(verbose_name=_("0-4"))
+    five_to_eleven = models.IntegerField(verbose_name=_("5-11"))
+    twelve_to_seventeen = models.IntegerField(verbose_name=_("12-17"))
+    eighteen_to_fiftynine = models.IntegerField(verbose_name=_("18-59"))
+    sixty_plus = models.IntegerField(verbose_name=_("60+"))
+
+    def __str__(self):
+        return f"{self.country_id}-{self.year}-{self.sex}"
 
 
 class GiddEvent(MetaInformationAbstractModel):
