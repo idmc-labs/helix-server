@@ -1104,6 +1104,7 @@ enum DOWNLOAD_TYPES {
   MONITORING_SUB_REGION
   CLIENT
   AHHS
+  SADD_POPULATION
 }
 
 scalar Date
@@ -1816,6 +1817,12 @@ type ExportReport {
 }
 
 type ExportReports {
+  errors: [GenericScalar!]
+  ok: Boolean
+  result: ExcelExportType
+}
+
+type ExportSaddPopulation {
   errors: [GenericScalar!]
   ok: Boolean
   result: ExcelExportType
@@ -3002,6 +3009,8 @@ type Mutation {
   exportCountries(filters: CountryFilterDataInputType!): ExportCountries
   exportMonitoringSubRegions(filters: MonitoringSubRegionFilterDataInputType!): ExportMonitoringSubRegions
   exportHouseholdSize(filters: HouseholdSizeFilterDataTypeInputType!): ExportHouseholdSize
+  exportSaddPopulation(filters: SaddPopulationFilterDataInputType!): ExportSaddPopulation
+  saddUploadPopulation(file: Upload!): SaddUploadPopulation
   createAttachment(data: AttachmentCreateInputType!): CreateAttachment
   createBigAttachment(data: BigAttachmentCreateInputType!): CreateBigAttachment
   markBigAttachmentFileAsUploaded(attachmentId: ID!): MarkBigAttachmentFileAsUploaded
@@ -3211,6 +3220,7 @@ enum PERMISSION_ACTION {
   update_gidd_data
   update_release_meta_data
   bulk_import
+  upload
 }
 
 enum PERMISSION_ENTITY {
@@ -3240,6 +3250,7 @@ enum PERMISSION_ENTITY {
   figuretag
   hulkbulkimport
   householdsize
+  sadd_population
 }
 
 enum PREVIEW_STATUS {
@@ -3431,6 +3442,7 @@ type Query {
   geographicalGroupList(filters: GeographicalGroupFilterDataInputType, ordering: String): GeographicalGroupListType
   householdSize(country: ID!, year: Int!): CountryHouseholdSizeType
   householdSizeList(filters: HouseholdSizeFilterDataTypeInputType, page: Int = 1, ordering: String, pageSize: Int): HouseholdSizeListType
+  saddPopulationList(filters: SaddPopulationFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): SaddPopulationListType
   monitoringSubRegion(id: ID!): MonitoringSubRegionType
   monitoringSubRegionList(filters: MonitoringSubRegionFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): MonitoringSubRegionListType
   organization(id: ID!): OrganizationType
@@ -3901,6 +3913,43 @@ enum SOURCE_TYPE_CLASSIFICATION {
   LEVEL_3
 }
 
+input SaddPopulationFilterDataInputType {
+  year: Float
+  countries: [ID!]
+  status: HouseholdSizeStatusEnum
+}
+
+type SaddPopulationListType {
+  results: [SaddPopulationType!]
+  totalCount: Int
+  page: Int
+  pageSize: Int
+}
+
+type SaddPopulationType {
+  id: ID!
+  createdAt: DateTime!
+  modifiedAt: DateTime!
+  createdBy: UserType
+  lastModifiedBy: UserType
+  country: CountryType!
+  year: Int!
+  sex: Sex
+  isActive: Boolean!
+  zeroToFour: Int!
+  fiveToEleven: Int!
+  twelveToSeventeen: Int!
+  eighteenToFiftynine: Int!
+  sixtyPlus: Int!
+  sexDisplay: EnumDescription
+  total: Int!
+}
+
+type SaddUploadPopulation {
+  errors: [GenericScalar!]
+  ok: Boolean
+}
+
 type SetAssigneeToEvent {
   errors: [GenericScalar!]
   ok: Boolean
@@ -3917,6 +3966,12 @@ type SetSelfAssigneeToEvent {
   errors: [GenericScalar!]
   ok: Boolean
   result: EventType
+}
+
+enum Sex {
+  BOTH
+  FEMALE
+  MALE
 }
 
 type SignOffEvent {
