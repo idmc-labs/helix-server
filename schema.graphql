@@ -760,6 +760,7 @@ type CountryType {
   figures(filters: FigureFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): FigureListType
   contextualAnalyses(filters: ContextualAnalysisFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): ContextualAnalysisListType
   summaries(filters: CountrySummaryFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): SummaryListType
+  saddPopulations: [SaddPopulationType!]!
   householdSizes: [CountryHouseholdSizeType!]!
   operatingContacts(filters: ContactFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): ContactListType
   contacts(filters: ContactFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): ContactListType
@@ -2651,6 +2652,7 @@ type GiddStatusLogType {
   triggeredAt: DateTime!
   completedAt: DateTime
   status: GiddStatusLogTypeEnum
+  noPopulationCountryYears: JSONString
   statusDisplay: EnumDescription
 }
 
@@ -2952,6 +2954,7 @@ type Mutation {
   exportCountries(filters: CountryFilterDataInputType!): ExportCountries
   exportMonitoringSubRegions(filters: MonitoringSubRegionFilterDataInputType!): ExportMonitoringSubRegions
   exportHouseholdSize(filters: HouseholdSizeFilterDataTypeInputType!): ExportHouseholdSize
+  saddUploadPopulation(file: Upload!): SaddUploadPopulation
   createAttachment(data: AttachmentCreateInputType!): CreateAttachment
   createBigAttachment(data: BigAttachmentCreateInputType!): CreateBigAttachment
   markBigAttachmentFileAsUploaded(attachmentId: ID!): MarkBigAttachmentFileAsUploaded
@@ -3425,6 +3428,7 @@ type Query {
   geographicalGroupList(filters: GeographicalGroupFilterDataInputType, ordering: String): GeographicalGroupListType
   householdSize(country: ID!, year: Int!): CountryHouseholdSizeType
   householdSizeList(filters: HouseholdSizeFilterDataTypeInputType, page: Int = 1, ordering: String, pageSize: Int): HouseholdSizeListType
+  saddPopulationList(filters: SaddPopulationFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): SaddPopulationListType
   monitoringSubRegion(id: ID!): MonitoringSubRegionType
   monitoringSubRegionList(filters: MonitoringSubRegionFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): MonitoringSubRegionListType
   organization(id: ID!): OrganizationType
@@ -3898,6 +3902,41 @@ enum SOURCES_RELIABILITY {
   MEDIUM_TO_HIGH
 }
 
+input SaddPopulationFilterDataInputType {
+  year: Float
+  countries: [ID!]
+}
+
+type SaddPopulationListType {
+  results: [SaddPopulationType!]
+  totalCount: Int
+  page: Int
+  pageSize: Int
+}
+
+type SaddPopulationType {
+  id: ID!
+  createdAt: DateTime!
+  modifiedAt: DateTime!
+  createdBy: UserType
+  lastModifiedBy: UserType
+  country: CountryType!
+  year: Int!
+  sex: Sex
+  isActive: Boolean!
+  zeroToFour: Int!
+  fiveToEleven: Int!
+  twelveToSeventeen: Int!
+  eighteenToFiftynine: Int!
+  sixtyPlus: Int!
+  sexDisplay: EnumDescription
+}
+
+type SaddUploadPopulation {
+  errors: [GenericScalar!]
+  ok: Boolean
+}
+
 type SetAssigneeToEvent {
   errors: [GenericScalar!]
   ok: Boolean
@@ -3914,6 +3953,12 @@ type SetSelfAssigneeToEvent {
   errors: [GenericScalar!]
   ok: Boolean
   result: EventType
+}
+
+enum Sex {
+  BOTH
+  FEMALE
+  MALE
 }
 
 type SignOffEvent {

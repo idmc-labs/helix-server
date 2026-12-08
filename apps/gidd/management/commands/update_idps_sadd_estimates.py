@@ -44,13 +44,19 @@ class Command(BaseCommand):
 
     @transaction.atomic()
     def handle(self, *args, **kwargs):
-        """
-        Handles the command execution.
+        from apps.gidd.models import GiddSaddPopulation
 
-        Args:
-            *args: Variable length argument list.
-            **kwargs: Arbitrary keyword arguments.
-        """
+        # Once the publish step starts rebuilding GiddSaddPopulation this loader must not run,
+        # because its full-table delete+replace would wipe out what the last publish wrote.
+        # Remove this command after the A8.2.5 parity check passes on the production copy.
+        if GiddSaddPopulation.objects.exists():
+            self.stderr.write(
+                "GiddSaddPopulation has data, which means the new release-scoped derivation "
+                "is active. This loader is incompatible with that path and must not run. "
+                "See A8.2.5."
+            )
+            return
+
         csv_file_path = kwargs["csv_file_path"]
         if not os.path.exists(csv_file_path):
             logger.error(f"CSV file path does not exist: {csv_file_path}")
