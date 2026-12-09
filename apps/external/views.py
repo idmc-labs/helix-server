@@ -16,6 +16,8 @@ from apps.external.permissions import CLIENT_ID_QUERY_PARAM, RegisteredClientPer
 # Taken by every external endpoint: the registered client identifier.
 COMMON_QUERY_PARAMS = frozenset({CLIENT_ID_QUERY_PARAM})
 FORMAT_QUERY_PARAM = "format"
+# The action an export is routed under, at `<list>/export/` (`apps.external.exports.ExportMixin`).
+EXPORT_ACTION = "export"
 
 
 class StrictQueryParamsMixin:
@@ -69,8 +71,22 @@ class StrictQueryParamsMixin:
 
 
 class ExternalAutoSchema(AutoSchema):
-    """Documents `client_id` on every operation, since every external endpoint requires it, and the
-    page metadata the view adds to each page."""
+    """Documents `client_id` on every operation, since every external endpoint requires it, the
+    page metadata the view adds to each page, and an export's filters and `format`."""
+
+    def is_export(self) -> bool:
+        return getattr(self.view, "action", None) == EXPORT_ACTION and hasattr(self.view, "get_export_formats")
+
+    def get_filter_backends(self):
+        # An export is not a list to drf-spectacular, which would leave its filters undocumented.
+        # It takes the filters but no sort.
+        if self.is_export():
+            return [
+                backend
+                for backend in getattr(self.view, "filter_backends", [])
+                if not (isinstance(backend, type) and issubclass(backend, SortFilter))
+            ]
+        return super().get_filter_backends()
 
     def _get_paginator(self):
         # drf-spectacular builds a fresh paginator for each use, without the view; hand it the view
@@ -80,9 +96,26 @@ class ExternalAutoSchema(AutoSchema):
             paginator.view = self.view
         return paginator
 
+    def get_export_parameters(self):
+        if not self.is_export():
+            return []
+        formats = list(self.view.get_export_formats())
+        default = self.view.default_export_format.key
+        return [
+            OpenApiParameter(
+                FORMAT_QUERY_PARAM,
+                OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                enum=formats,
+                default=default,
+                description=f"The file format of the export. Absent, `{default}`.",
+            )
+        ]
+
     def get_override_parameters(self):
         return [
             *super().get_override_parameters(),
+            *self.get_export_parameters(),
             OpenApiParameter(
                 CLIENT_ID_QUERY_PARAM,
                 OpenApiTypes.STR,
