@@ -4,8 +4,10 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django_filters.filterset import FilterSetMetaclass
 from django_filters.rest_framework import FilterSet
+from drf_spectacular.drainage import set_override
 from rest_framework.exceptions import ValidationError
 
+from apps.external.keys import is_static, resolve_keys
 from apps.gidd.views import GiddOrderingFilter
 
 LOOKUP_SEPARATOR = "__"
@@ -53,19 +55,7 @@ class Iso3Filter(MultiValueFilter):
         return [value.upper() for value in super().clean_values(values)]
 
 
-def resolve_keys(keys) -> dict:
-    """Key -> stored value, from an enum class, a dict, or a callable returning either.
-
-    A callable is read on each request, for key sets kept in the database (classifications).
-    """
-    if callable(keys) and not isinstance(keys, type):
-        keys = keys()
-    if isinstance(keys, dict):
-        return dict(keys)
-    return {member.name: member.value for member in keys}
-
-
-class KeyField(forms.CharField):
+class KeyFormField(forms.CharField):
     """Cleans fixed keys in any letter case to their canonical spelling, refusing any other."""
 
     def __init__(self, *, keys, multiple=False, **kwargs):
@@ -101,10 +91,10 @@ class KeyFilter(django_filters.Filter):
         cause_key = KeyFilter(keys=CRISIS_TYPE_PUBLIC, method="filter_cause_key")  # method gets "CONFLICT"
     """
 
-    field_class = KeyField
+    field_class = KeyFormField
 
     def __init__(self, *args, keys, multiple=False, **kwargs):
-        if not callable(keys) or isinstance(keys, type):
+        if is_static(keys):
             kwargs.setdefault(
                 "help_text",
                 f"{'One or more of' if multiple else 'One of'}: {', '.join(resolve_keys(keys))}, in any letter case."
@@ -115,6 +105,9 @@ class KeyFilter(django_filters.Filter):
         self.multiple = multiple
         if multiple:
             self.lookup_expr = "in"
+        if is_static(keys) and not multiple:
+            # Publish the keys as an enum in the schema, so a client can read them from it.
+            set_override(self, "field", {"type": "string", "enum": list(resolve_keys(keys))})
 
     def filter(self, qs, value):
         if value in (None, "", []):

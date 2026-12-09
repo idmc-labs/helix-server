@@ -1,5 +1,6 @@
 """Strict paging: `limit` defaults to 20, is capped at the GIDD page size, and a bad value is refused, never clamped."""
 
+from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, override_settings
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
@@ -70,3 +71,46 @@ class TestV1PaginationUnchanged(SimpleTestCase):
     @override_settings(GIDD_REST_MAX_PAGE_SIZE=100)
     def test_v1_still_clamps(self):
         self.assertEqual(len(paginate(GiddLimitOffsetPagination(), limit=1000)), 100)
+
+
+class TestPageMetadata(SimpleTestCase):
+    class View:
+        page_metadata_schema = {"generated_at": {"type": "string", "format": "date-time"}}
+
+        def get_page_metadata(self):
+            return {"generated_at": "2026-12-01T00:00:00Z"}
+
+    def page(self, view):
+        paginator = StrictLimitOffsetPagination()
+        request = Request(APIRequestFactory().get("/", {}))
+        paginator.paginate_queryset(ROWS, request, view=view)
+        return paginator, paginator.get_paginated_response(ROWS[:20]).data
+
+    def test_view_metadata_leads_the_page(self):
+        _, data = self.page(self.View())
+        self.assertEqual(list(data), ["generated_at", "count", "next", "previous", "results"])
+        self.assertEqual(data["generated_at"], "2026-12-01T00:00:00Z")
+
+    def test_view_without_metadata_adds_nothing(self):
+        _, data = self.page(object())
+        self.assertEqual(list(data), ["count", "next", "previous", "results"])
+
+    def test_metadata_cannot_replace_paging_fields(self):
+        class View:
+            def get_page_metadata(self):
+                return {"count": 0}
+
+        with self.assertRaises(ImproperlyConfigured):
+            self.page(View())
+
+    def test_schema_documents_the_metadata(self):
+        paginator = StrictLimitOffsetPagination()
+        paginator.view = self.View()
+        schema = paginator.get_paginated_response_schema({"type": "array"})
+        self.assertEqual(list(schema["properties"])[0], "generated_at")
+        self.assertIn("generated_at", schema["required"])
+
+    def test_schema_without_metadata_is_unchanged(self):
+        paginator = StrictLimitOffsetPagination()
+        paginator.view = object()
+        self.assertNotIn("generated_at", paginator.get_paginated_response_schema({"type": "array"})["properties"])
