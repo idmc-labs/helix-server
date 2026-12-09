@@ -1,6 +1,7 @@
 from admin_auto_filters.filters import AutocompleteFilterFactory
 from django.contrib import admin
 
+from apps.contrib.admin import KeyedModelAdmin
 from apps.country.models import (
     ContextualAnalysis,
     Country,
@@ -28,7 +29,7 @@ class HouseholdSizeAdmin(admin.ModelAdmin):
         return super().get_queryset(request).select_related("country")
 
 
-admin.site.register(GeographicalGroup)
+admin.site.register(GeographicalGroup, KeyedModelAdmin)
 admin.site.register(CountryRegion)
 admin.site.register(ContextualAnalysis)
 admin.site.register(Summary)
