@@ -15,7 +15,12 @@ from django_cte import CTEManager, With
 from django_enumfield import enum
 
 from apps.common.utils import EXTERNAL_ARRAY_SEPARATOR, EXTERNAL_TUPLE_SEPARATOR
-from apps.contrib.models import ArchiveAbstractModel, MetaInformationAbstractModel, MetaInformationArchiveAbstractModel
+from apps.contrib.models import (
+    ArchiveAbstractModel,
+    KeyedAbstractModel,
+    MetaInformationAbstractModel,
+    MetaInformationArchiveAbstractModel,
+)
 from apps.crisis.models import Crisis
 from apps.entry.models import Entry, Figure
 from apps.users.enums import USER_ROLE
@@ -23,7 +28,7 @@ from apps.users.models import Portfolio, User
 from utils.fields import generate_full_media_url
 
 
-class GeographicalGroup(models.Model):
+class GeographicalGroup(KeyedAbstractModel, models.Model):
     # geographicalGroupList
     ORDERING_ALLOWLIST = frozenset(
         {

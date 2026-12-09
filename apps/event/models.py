@@ -16,6 +16,7 @@ from django_enumfield import enum
 from apps.common.utils import EXTERNAL_ARRAY_SEPARATOR, format_event_codes_as_string
 from apps.contrib.commons import DATE_ACCURACY
 from apps.contrib.models import (
+    KeyedAbstractModel,
     MetaInformationAbstractModel,
     MetaInformationArchiveAbstractModel,
     UUIDAbstractModel,
@@ -40,7 +41,7 @@ class NameAttributedModels(models.Model):
 # Models related to displacement caused by conflict
 
 
-class Violence(NameAttributedModels):
+class Violence(KeyedAbstractModel, NameAttributedModels):
     """
     Holds the possible violence choices
     """
@@ -54,7 +55,7 @@ class Violence(NameAttributedModels):
     )
 
 
-class ViolenceSubType(NameAttributedModels):
+class ViolenceSubType(KeyedAbstractModel, NameAttributedModels):
     """
     Holds the possible violence sub types
     """
@@ -195,7 +196,7 @@ class Actor(MetaInformationAbstractModel, NameAttributedModels):
 # Models related to displacement caused by disaster
 
 
-class DisasterCategory(NameAttributedModels):
+class DisasterCategory(KeyedAbstractModel, NameAttributedModels):
     """
     Holds the possible hazard category choices
     """
@@ -209,7 +210,7 @@ class DisasterCategory(NameAttributedModels):
     )
 
 
-class DisasterSubCategory(NameAttributedModels):
+class DisasterSubCategory(KeyedAbstractModel, NameAttributedModels):
     """
     Holds the possible hazard sub categories
     """
@@ -227,7 +228,7 @@ class DisasterSubCategory(NameAttributedModels):
     )
 
 
-class DisasterType(NameAttributedModels):
+class DisasterType(KeyedAbstractModel, NameAttributedModels):
     """
     Holds the possible hazard types
     """
@@ -245,7 +246,7 @@ class DisasterType(NameAttributedModels):
     )
 
 
-class DisasterSubType(NameAttributedModels):
+class DisasterSubType(KeyedAbstractModel, NameAttributedModels):
     """
     Holds the possible hazard sub types
     """

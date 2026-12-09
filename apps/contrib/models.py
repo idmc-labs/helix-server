@@ -1,5 +1,8 @@
+import collections
 import logging
+import re
 import typing
+import unicodedata
 import uuid
 from collections import OrderedDict
 from uuid import uuid4
@@ -724,3 +727,61 @@ class BulkApiOperation(models.Model):
         self.status = status
         if commit:
             self.save(update_fields=("status",))
+
+
+def generate_key(name: str) -> str:
+    """A stable key from a name: upper case, words joined by underscores."""
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^A-Za-z0-9]+", "_", ascii_name).strip("_").upper()
+
+
+def backfill_keys(apps, app_label: str, model_names: typing.Iterable[str]):
+    """Data migration: give every row of the given models a key generated from its name.
+
+    Refuses to write if a name yields an empty key or rows in one model share a key. Lists all
+    clashes across models in one error; rename rows before rerunning. Keys are never suffixed.
+    """
+    updates = []
+    problems = []
+    for model_name in model_names:
+        model = apps.get_model(app_label, model_name)
+        rows = list(model.objects.order_by("id"))
+        by_key = collections.defaultdict(list)
+        for row in rows:
+            if not row.key:
+                row.key = generate_key(row.name)
+            by_key[row.key].append(row)
+        for key, same_key_rows in by_key.items():
+            names = ", ".join(f"id={row.id} {row.name!r}" for row in same_key_rows)
+            if not key:
+                problems.append(f"{model.__name__}: no key can be made from: {names}")
+            elif len(same_key_rows) > 1:
+                problems.append(f"{model.__name__}: key {key!r} is shared by: {names}")
+        updates.append((model, rows))
+    if problems:
+        message = "Cannot backfill keys, resolve these first:\n" + "\n".join(f"  - {problem}" for problem in problems)
+        # Printed so the list shows plainly in the `migrate` output, logged so it reaches the server logs.
+        print(f"\n{message}\n")
+        logger.error(message)
+        raise ValueError(message)
+    for model, rows in updates:
+        model.objects.bulk_update(rows, ["key"])
+
+
+class KeyedAbstractModel(models.Model):
+    """Adds a stable `key`, generated once from `name` when the row is created.
+
+    The key never follows a later rename, is unique within the model's table and is not editable
+    through forms or the admin.
+    """
+
+    key = models.CharField(verbose_name=_("Key"), max_length=256, null=True, editable=False)
+    name: str
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        if not self.key:
+            self.key = generate_key(self.name)
+        super().save(*args, **kwargs)

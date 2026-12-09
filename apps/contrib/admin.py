@@ -243,3 +243,9 @@ class HelixPeriodicTaskAdmin(PeriodicTaskAdmin):
         # Skips PeriodicTaskAdmin's crontab-picker context, which belongs to the
         # template this admin drops.
         return admin.ModelAdmin.changeform_view(self, request, object_id, form_url, extra_context)
+
+
+class KeyedModelAdmin(admin.ModelAdmin):
+    list_display = ("id", "name", "key")
+    search_fields = ("name", "key")
+    readonly_fields = ("key",)
