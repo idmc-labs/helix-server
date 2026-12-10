@@ -236,8 +236,11 @@ class TestTriggerHulkBulkImport(HelixGraphQLTestCase):
             side_effect=lambda attrs: attrs,
         ):
             resp = self._post_with_datasets(["events"])
-        # Rejected (create() raised) and no extra import row was created.
-        self.assertIn("Another hulk bulk import", resp.content.decode())
+        # Rejected (create() raised) with ok: false, and no extra import row was created.
+        content = resp.json()
+        self.assertNotIn("errors", content)
+        self.assertIs(content["data"]["triggerHulkBulkImport"]["ok"], False, content)
+        self.assertIn("Another hulk bulk import", json.dumps(content["data"]["triggerHulkBulkImport"]["errors"]))
         self.assertEqual(HulkBulkImport.objects.count(), 1)
 
     def _make_stale(self, status):

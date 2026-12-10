@@ -57,7 +57,9 @@ class TriggerHulkBulkImport(graphene.Mutation):
         )
         if errors := mutation_is_not_valid(serializer):
             return TriggerHulkBulkImport(errors=errors, ok=False)
-        instance = serializer.save()
+        instance, errors = _save(serializer)
+        if errors:
+            return TriggerHulkBulkImport(errors=errors, ok=False)
         return TriggerHulkBulkImport(result=instance, errors=None, ok=True)
 
 
