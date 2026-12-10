@@ -159,6 +159,28 @@ class TestHawkClientPush(SimpleTestCase):
         self.assertEqual(result.outcome, PushOutcome.ERROR)
         self.assertEqual(result.status_code, 422)
         self.assertIn("less_than_equal", result.detail)
+        [error] = result.validation_errors.detail
+        self.assertEqual(error.loc, ["body", "entities", 0, "input", "lat"])
+        self.assertEqual(error.msg, "bad")
+
+    def test_422_parses_a_body_longer_than_the_detail(self):
+        errors = [
+            {"type": "less_than_equal", "loc": ["body", "entities", index, "input", "lat"], "msg": "x" * 100}
+            for index in range(50)
+        ]
+        client, _ = _client(httpx.Response(422, json={"detail": errors}))
+
+        result = client.push(FILL_PCODE, [LOCATION_ENTITY])
+
+        self.assertEqual(len(result.validation_errors.detail), 50)
+
+    def test_422_without_validation_errors_body(self):
+        client, _ = _client(httpx.Response(422, json={"detail": "nope"}))
+
+        result = client.push(FILL_PCODE, [LOCATION_ENTITY])
+
+        self.assertEqual(result.outcome, PushOutcome.ERROR)
+        self.assertIsNone(result.validation_errors)
 
     def test_500_is_an_error_with_a_truncated_body(self):
         client, _ = _client(httpx.Response(500, text="x" * 10000))

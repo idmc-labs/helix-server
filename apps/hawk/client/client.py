@@ -52,6 +52,8 @@ class PushResult:
     accepted: typing.Optional[models.PushAccepted] = None
     # Truncated response body, or the transport error.
     detail: str = ""
+    # Set for a 422 whose body is Hawk's ValidationErrors.
+    validation_errors: typing.Optional[models.ValidationErrors] = None
 
     @property
     def ok(self) -> bool:
@@ -62,6 +64,15 @@ def _truncate(text: str) -> str:
     if len(text) <= MAX_DETAIL_LENGTH:
         return text
     return text[:MAX_DETAIL_LENGTH] + "..."
+
+
+def max_push_entities(job: str) -> int:
+    """The most entities one push of `job` may carry, read from the job's request model."""
+    for constraint in PUSH_REQUEST_MODELS[job].model_fields["entities"].metadata:
+        max_length = getattr(constraint, "max_length", None)
+        if max_length is not None:
+            return max_length
+    raise KeyError(f"No entity limit for {job}")
 
 
 def push_path(job: str) -> str:
@@ -137,6 +148,12 @@ class HawkClient:
             return PushResult(PushOutcome.ACCEPTED, status_code=202, accepted=accepted)
         if response.status_code == 429:
             return PushResult(PushOutcome.QUEUE_FULL, status_code=429, detail=detail)
+        if response.status_code == 422:
+            try:
+                validation_errors = models.ValidationErrors.model_validate_json(response.content)
+            except pydantic.ValidationError:
+                validation_errors = None
+            return PushResult(PushOutcome.ERROR, status_code=422, detail=detail, validation_errors=validation_errors)
         return PushResult(PushOutcome.ERROR, status_code=response.status_code, detail=detail)
 
     def get_jobs(self) -> typing.Dict[str, int]:
