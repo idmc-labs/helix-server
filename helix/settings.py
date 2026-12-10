@@ -88,6 +88,8 @@ env = environ.Env(
     AWS_DEFAULT_REGION=(str, None),
     AWS_REGION=(str, None),
     INTERNAL_BOT_EMAIL=(str, "helix-internal-bot@idmc.ch"),
+    # Default email (and username) of Hawk's Helix user (create_hawk_user).
+    HAWK_BOT_EMAIL=(str, "ch.datainfo+hawk-bot@idmc.ch"),
     BACKEND_BASE_URL=str,  # http://localhost:9000
     FRONTEND_BASE_URL=str,  # http://localhost:3000
     HCAPTCHA_SECRET=str,
@@ -452,6 +454,7 @@ AWS_SES_REGION_ENDPOINT = env("AWS_SES_REGION_ENDPOINT") or f"email.{AWS_SES_REG
 
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL")
 INTERNAL_BOT_EMAIL = env("INTERNAL_BOT_EMAIL")
+HAWK_BOT_EMAIL = env("HAWK_BOT_EMAIL")
 
 # https://docs.djangoproject.com/en/3.1/ref/settings/#std:setting-APPEND_SLASH
 APPEND_SLASH = False
