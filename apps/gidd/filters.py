@@ -181,6 +181,8 @@ class DisasterStatisticsFilter(ReleaseMetadataFilter):
 class GiddStatusLogFilter(django_filters.FilterSet):
     status = StringListFilter(method="filter_by_status")
     releases = IDListFilter(method="filter_releases")
+    triggered_by = IDListFilter(method="filter_triggered_by")
+    triggered_at = django_filters.DateFilter(field_name="triggered_at", lookup_expr="date")
 
     class Meta:
         model = StatusLog
@@ -197,10 +199,18 @@ class GiddStatusLogFilter(django_filters.FilterSet):
     def filter_releases(self, qs, name, value):
         return qs.filter(release__in=value)
 
+    def filter_triggered_by(self, qs, name, value):
+        if not value:
+            return qs
+        return qs.filter(triggered_by__in=value)
+
 
 class GiddReleaseFilter(django_filters.FilterSet):
     search = django_filters.CharFilter(method="filter_search")
     is_live = django_filters.BooleanFilter()
+    status = StringListFilter(method="filter_statuses")
+    created_by = IDListFilter(method="filter_created_by")
+    release_date = django_filters.DateFilter(field_name="release_date", lookup_expr="exact")
     release_date_after = django_filters.DateFilter(field_name="release_date", lookup_expr="gte")
     release_date_before = django_filters.DateFilter(field_name="release_date", lookup_expr="lte")
 
@@ -210,6 +220,18 @@ class GiddReleaseFilter(django_filters.FilterSet):
 
     def filter_search(self, qs, name, value):
         return qs.filter(models.Q(name__icontains=value) | models.Q(version__icontains=value))
+
+    def filter_statuses(self, qs, name, value):
+        if not value:
+            return qs
+        if isinstance(value[0], int):
+            return qs.filter(status__in=value)
+        return qs.filter(status__in=[GiddRelease.Status.get(item).value for item in value])
+
+    def filter_created_by(self, qs, name, value):
+        if not value:
+            return qs
+        return qs.filter(created_by__in=value)
 
     @property
     def qs(self):

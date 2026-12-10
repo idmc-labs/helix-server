@@ -2,12 +2,13 @@ import graphene
 from django.utils.translation import gettext_lazy as _
 from django_enumfield import enum
 
-from apps.gidd.models import ReleaseMetadata, StatusLog
+from apps.gidd.models import GiddRelease, ReleaseMetadata, StatusLog
 from utils.graphene.enums import (
     convert_enum_to_graphene_enum,
 )
 
 GiddStatusLogEnum = convert_enum_to_graphene_enum(StatusLog.Status, name="GiddStatusLogTypeEnum")
+GiddReleaseStatusEnum = convert_enum_to_graphene_enum(GiddRelease.Status, name="GiddReleaseStatusEnum")
 GiddReleaseEnvironmentsEnum = convert_enum_to_graphene_enum(
     ReleaseMetadata.ReleaseEnvironment, name="GiddReleaseEnvironmentsEnum"
 )
@@ -16,6 +17,7 @@ GiddReleaseEnvironmentsEnum = convert_enum_to_graphene_enum(
 enum_map = dict(
     GiddLogStatusEnum=GiddStatusLogEnum,
     GiddReleaseEnvironmentsEnum=GiddReleaseEnvironmentsEnum,
+    GiddReleaseStatusEnum=GiddReleaseStatusEnum,
 )
 
 

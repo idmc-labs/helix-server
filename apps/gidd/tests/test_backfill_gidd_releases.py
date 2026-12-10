@@ -39,6 +39,10 @@ class TestBackfillGiddReleases(HelixTestCase):
         hidden = set(GiddRelease.objects.filter(is_visible_in_gidd=False).values_list("version", flat=True))
         self.assertEqual(hidden, {"2023-05", "2023-11", "2024-05"})
 
+    def test_backfilled_releases_are_published(self):
+        self._backfill()
+        self.assertFalse(GiddRelease.objects.exclude(status=GiddRelease.Status.PUBLISHED).exists())
+
     def test_notes_come_from_the_published_changelog(self):
         self._backfill()
         self.assertEqual(GiddRelease.objects.get(version="3.0").notes, "Added May 2025 revision round (61 figures).")
