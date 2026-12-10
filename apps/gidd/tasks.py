@@ -803,12 +803,10 @@ def mark_release_live(release_id):
     if release_id is None:
         return
 
-    GiddRelease.objects.filter(Q(is_live=True) | Q(id=release_id)).update(
-        is_live=Case(
-            When(id=release_id, then=Value(True)),
-            default=Value(False),
-        )
-    )
+    # Two statements, not one CASE update: the unique index is checked per row, so setting the new
+    # row first would briefly hold two live rows and fail depending on the order rows are visited.
+    GiddRelease.objects.filter(is_live=True).exclude(id=release_id).update(is_live=False)
+    GiddRelease.objects.filter(id=release_id).update(is_live=True)
 
 
 def mark_release_visible_on_first_publish(release_id):
@@ -821,6 +819,13 @@ def mark_release_visible_on_first_publish(release_id):
     if StatusLog.objects.filter(release_id=release_id, status=StatusLog.Status.SUCCESS).exists():
         return
     GiddRelease.objects.filter(id=release_id).update(is_visible_in_gidd=True)
+
+
+def mark_release_published(release_id):
+    """A release is PUBLISHED once any run succeeds; it never returns to DRAFT."""
+    if release_id is None:
+        return
+    GiddRelease.objects.filter(id=release_id).update(status=GiddRelease.Status.PUBLISHED)
 
 
 @redis_lock(GIDD_GENERATION_LOCK_KEY, GIDD_GENERATION_LOCK_TTL)
@@ -853,6 +858,7 @@ def _generate_gidd_data(log_id):
             mark_release_live(release_id)
             # Before this log turns SUCCESS, so "first publish" means no earlier successful run.
             mark_release_visible_on_first_publish(release_id)
+            mark_release_published(release_id)
             StatusLog.objects.filter(id=log_id).update(status=StatusLog.Status.SUCCESS, completed_at=timezone.now())
         logger.info("GIDD data updated.")
     except Exception as e:

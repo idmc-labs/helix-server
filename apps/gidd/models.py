@@ -786,6 +786,15 @@ class GiddRelease(MetaInformationAbstractModel):
         }
     )
 
+    class Status(enum.Enum):
+        DRAFT = 10
+        PUBLISHED = 20
+
+        __labels__ = {
+            DRAFT: _("Draft"),
+            PUBLISHED: _("Published"),
+        }
+
     name = models.CharField(
         verbose_name=_("Name"),
         max_length=256,
@@ -819,6 +828,11 @@ class GiddRelease(MetaInformationAbstractModel):
     is_visible_in_gidd = models.BooleanField(
         verbose_name=_("Is visible in GIDD"),
         default=False,
+    )
+    status = enum.EnumField(
+        verbose_name=_("Status"),
+        enum=Status,
+        default=Status.DRAFT,
     )
 
     EDIT_WINDOW = datetime.timedelta(days=7)

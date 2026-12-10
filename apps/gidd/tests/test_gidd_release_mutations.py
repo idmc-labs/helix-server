@@ -142,6 +142,16 @@ class TestGiddReleaseMutations(HelixGraphQLTestCase):
         release.refresh_from_db()
         self.assertFalse(release.is_visible_in_gidd)
 
+    def test_status_is_not_an_input(self):
+        self.force_login(self.admin)
+        self.assertResponseErrors(self._create(status="PUBLISHED"))
+        self.assertFalse(GiddRelease.objects.exists())
+
+        release = self._release()
+        self.assertResponseErrors(self._update(id=release.id, status="PUBLISHED"))
+        release.refresh_from_db()
+        self.assertEqual(release.status, GiddRelease.Status.DRAFT)
+
     def test_update_cannot_set_is_live(self):
         release = self._release()
         self.force_login(self.admin)

@@ -6,6 +6,10 @@ Failed runs are listed beside successful ones: a release that took several attem
 about the release.
 """
 
+import datetime
+
+from django.utils import timezone
+
 from apps.gidd.models import GiddRelease, StatusLog
 from apps.users.enums import USER_ROLE
 from utils.factories import MonitoringSubRegionFactory
@@ -21,7 +25,7 @@ RELEASES_QUERY = """
 
 RELEASE_QUERY = """
     query Release($id: ID!) {
-      giddRelease(id: $id) { id name version isLive createdBy { id } }
+      giddRelease(id: $id) { id name version isLive status statusDisplay createdBy { id } }
     }
 """
 
@@ -55,13 +59,20 @@ class TestGiddReleaseQueries(HelixGraphQLTestCase):
         )
         self.guest = create_user_with_role(USER_ROLE.GUEST.name)
         # Published releases: visible (set by their first successful run).
-        self.old = self._release(name="GIDD 2024", version="2", release_date="2024-05-01", is_visible_in_gidd=True)
+        self.old = self._release(
+            name="GIDD 2024",
+            version="2",
+            release_date="2024-05-01",
+            is_visible_in_gidd=True,
+            status=GiddRelease.Status.PUBLISHED,
+        )
         self.live = self._release(
             name="GIDD 2025",
             version="3",
             release_date="2025-05-13",
             is_live=True,
             is_visible_in_gidd=True,
+            status=GiddRelease.Status.PUBLISHED,
         )
         self.hidden = self._release(
             name="Draft 2026",
@@ -112,6 +123,8 @@ class TestGiddReleaseQueries(HelixGraphQLTestCase):
                 "doi",
                 "isLive",
                 "isVisibleInGidd",
+                "status",
+                "statusDisplay",
                 "createdAt",
                 "createdBy",
                 "modifiedAt",
@@ -148,6 +161,41 @@ class TestGiddReleaseQueries(HelixGraphQLTestCase):
             [self.live.id],
         )
 
+    def test_list_is_filterable_by_status(self):
+        # A visible draft: hidden from GIDD is a separate flag from never having been published.
+        draft = self._release(name="GIDD 2026", version="5", release_date="2026-05-01", is_visible_in_gidd=True)
+        self.force_login(self.admin)
+        self.assertEqual(self._releases(ordering="id", status=["DRAFT"]), [draft.id])
+        self.assertEqual(self._releases(ordering="id", status=["PUBLISHED"]), [self.old.id, self.live.id])
+        self.assertEqual(
+            self._releases(ordering="id", status=["DRAFT", "PUBLISHED"]),
+            [self.old.id, self.live.id, draft.id],
+        )
+
+    def test_list_is_filterable_by_creator(self):
+        other_admin = create_user_with_role(
+            USER_ROLE.ADMIN.name,
+            monitoring_sub_region=MonitoringSubRegionFactory.create().id,
+        )
+        other = GiddRelease.objects.create(
+            name="GIDD 2026",
+            version="5",
+            release_date="2026-05-01",
+            notes="Notes.",
+            is_visible_in_gidd=True,
+            created_by=other_admin,
+        )
+        self.force_login(self.admin)
+        self.assertEqual(self._releases(ordering="id", createdBy=[other_admin.id]), [other.id])
+        self.assertEqual(self._releases(ordering="id", createdBy=[self.admin.id]), [self.old.id, self.live.id])
+        self.assertEqual(self._releases(ordering="id", createdBy=[]), [self.old.id, self.live.id, other.id])
+
+    def test_list_is_filterable_by_release_date(self):
+        self.force_login(self.admin)
+        self.assertEqual(self._releases(releaseDate="2024-05-01"), [self.old.id])
+        self.assertEqual(self._releases(releaseDate="2025-05-13"), [self.live.id])
+        self.assertEqual(self._releases(releaseDate="2025-05-14"), [])
+
     def test_list_hides_releases_hidden_from_gidd(self):
         self.force_login(self.admin)
         self.assertNotIn(self.hidden.id, self._releases(ordering="id"))
@@ -165,6 +213,7 @@ class TestGiddReleaseQueries(HelixGraphQLTestCase):
         self.assertResponseNoErrors(response)
         content = response.json()["data"]["giddRelease"]
         self.assertEqual(content["name"], "GIDD 2024")
+        self.assertEqual((content["status"], content["statusDisplay"]), ("PUBLISHED", "Published"))
         self.assertEqual(content["createdBy"]["id"], str(self.admin.id))
 
     def test_missing_release_is_null(self):
@@ -190,6 +239,43 @@ class TestGiddReleaseQueries(HelixGraphQLTestCase):
 
     def test_run_history_requires_login(self):
         self.assertResponseErrors(self.query(LOGS_QUERY))
+
+    def test_run_history_filters_by_trigger_user(self):
+        other_admin = create_user_with_role(
+            USER_ROLE.ADMIN.name,
+            monitoring_sub_region=MonitoringSubRegionFactory.create().id,
+        )
+        mine = StatusLog.objects.create(triggered_by=self.admin, release=self.live, status=StatusLog.Status.SUCCESS)
+        theirs = StatusLog.objects.create(triggered_by=other_admin, release=self.live, status=StatusLog.Status.FAILED)
+
+        self.force_login(self.admin)
+        for user_ids, expected in (
+            ([self.admin.id], [mine.id]),
+            ([other_admin.id], [theirs.id]),
+            ([self.admin.id, other_admin.id], [mine.id, theirs.id]),
+        ):
+            with self.subTest(user_ids=user_ids):
+                response = self.query(LOGS_QUERY, variables={"filters": {"triggeredBy": user_ids}})
+                self.assertResponseNoErrors(response)
+                rows = response.json()["data"]["giddLogs"]["results"]
+                self.assertEqual([int(row["id"]) for row in rows], expected)
+
+    def test_run_history_filters_by_trigger_date(self):
+        # `triggered_at` is a datetime: a run at any time of the day matches that date, not only midnight.
+        on_day = StatusLog.objects.create(triggered_by=self.admin, release=self.live, status=StatusLog.Status.SUCCESS)
+        next_day = StatusLog.objects.create(triggered_by=self.admin, release=self.live, status=StatusLog.Status.SUCCESS)
+        # `triggered_at` is auto_now_add, so the date has to be written after the insert.
+        StatusLog.objects.filter(id=on_day.id).update(
+            triggered_at=timezone.make_aware(datetime.datetime(2026, 12, 1, 10, 42))
+        )
+        StatusLog.objects.filter(id=next_day.id).update(
+            triggered_at=timezone.make_aware(datetime.datetime(2026, 12, 2, 0, 5))
+        )
+
+        self.force_login(self.admin)
+        response = self.query(LOGS_QUERY, variables={"filters": {"triggeredAt": "2026-12-01"}})
+        self.assertResponseNoErrors(response)
+        self.assertEqual([int(row["id"]) for row in response.json()["data"]["giddLogs"]["results"]], [on_day.id])
 
     def test_run_history_filters_by_release_and_keeps_failed_runs(self):
         failed = StatusLog.objects.create(
