@@ -13,12 +13,14 @@ validity for these end-to-end tests — that surface is covered in
 
 from __future__ import annotations
 
+import datetime
 import json
 from io import BytesIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import Permission
 from django.core.files.base import ContentFile
+from django.utils import timezone
 
 from apps.hulk.models import HulkBulkImport, HulkBulkImportDataset
 from apps.users.enums import USER_ROLE
@@ -236,6 +238,61 @@ class TestTriggerHulkBulkImport(HelixGraphQLTestCase):
             resp = self._post_with_datasets(["events"])
         # Rejected (create() raised) and no extra import row was created.
         self.assertIn("Another hulk bulk import", resp.content.decode())
+        self.assertEqual(HulkBulkImport.objects.count(), 1)
+
+    def _make_stale(self, status):
+        bulk = HulkBulkImport.objects.create(created_by=self.admin, status=status)
+        HulkBulkImport.objects.filter(pk=bulk.pk).update(
+            created_at=timezone.now() - datetime.timedelta(minutes=HulkBulkImport.WAIT_TIME_THRESHOLD_IN_MINUTES + 1),
+        )
+        return bulk
+
+    def test_stale_pending_import_is_skipped_and_does_not_block(self):
+        """A PENDING row past the wait threshold (task never delivered) is
+        marked SKIPPED and the new import is queued."""
+        self.force_login(self.admin)
+        stale = self._make_stale(HulkBulkImport.HULK_BULK_IMPORT_STATUS.PENDING)
+        with patch("apps.hulk.bulk.handler.HulkBulkImportHandler.handle", return_value=True), self.captureOnCommitCallbacks(
+            execute=True
+        ):
+            resp = self._post_with_datasets(["events"])
+        content = resp.json()
+        self.assertResponseNoErrors(resp)
+        self.assertTrue(content["data"]["triggerHulkBulkImport"]["ok"], content)
+        stale.refresh_from_db()
+        self.assertEqual(stale.status, HulkBulkImport.HULK_BULK_IMPORT_STATUS.SKIPPED)
+        self.assertIsNotNone(stale.completed_at)
+        self.assertEqual(HulkBulkImport.objects.count(), 2)
+
+    def test_stale_pending_import_is_skipped_by_advisory_lock_recheck(self):
+        """create() skips stale PENDING rows under the lock, so a request that
+        bypasses validate() still gets through."""
+        self.force_login(self.admin)
+        stale = self._make_stale(HulkBulkImport.HULK_BULK_IMPORT_STATUS.PENDING)
+        with patch(
+            "apps.hulk.serializers.HulkBulkImportSerializer.validate",
+            side_effect=lambda attrs: attrs,
+        ), patch("apps.hulk.bulk.handler.HulkBulkImportHandler.handle", return_value=True), self.captureOnCommitCallbacks(
+            execute=True
+        ):
+            resp = self._post_with_datasets(["events"])
+        content = resp.json()
+        self.assertTrue(content["data"]["triggerHulkBulkImport"]["ok"], content)
+        stale.refresh_from_db()
+        self.assertEqual(stale.status, HulkBulkImport.HULK_BULK_IMPORT_STATUS.SKIPPED)
+        self.assertEqual(HulkBulkImport.objects.count(), 2)
+
+    def test_old_in_progress_import_still_blocks(self):
+        """IN_PROGRESS rows block regardless of age; fail_stale_hulk_bulk_imports
+        frees them."""
+        self.force_login(self.admin)
+        running = self._make_stale(HulkBulkImport.HULK_BULK_IMPORT_STATUS.IN_PROGRESS)
+        resp = self._post_with_datasets(["events"])
+        content = resp.json()
+        self.assertFalse(content["data"]["triggerHulkBulkImport"]["ok"], content)
+        self.assertIn("Another hulk bulk import", json.dumps(content["data"]["triggerHulkBulkImport"]["errors"]))
+        running.refresh_from_db()
+        self.assertEqual(running.status, HulkBulkImport.HULK_BULK_IMPORT_STATUS.IN_PROGRESS)
         self.assertEqual(HulkBulkImport.objects.count(), 1)
 
     def test_mutation_partial_payload(self):

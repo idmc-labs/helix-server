@@ -1,3 +1,5 @@
+import datetime
+import logging
 import typing
 from uuid import uuid4
 
@@ -7,6 +9,8 @@ from django.utils.translation import gettext_lazy as _
 from django_enumfield import enum
 
 from utils.fields import CachedFileField
+
+logger = logging.getLogger(__name__)
 
 
 def upload_dataset_import_file(instance, filename: str) -> str:
@@ -132,6 +136,48 @@ class HulkBulkImport(models.Model):
         self.status = status
         if commit:
             self.save(update_fields=update_fields)
+
+    @classmethod
+    def stale_pending_cutoff(cls) -> datetime.datetime:
+        """PENDING rows created before this were never picked up in time."""
+        return timezone.now() - datetime.timedelta(minutes=cls.WAIT_TIME_THRESHOLD_IN_MINUTES)
+
+    def is_stale_pending(self) -> bool:
+        return self.status == self.HULK_BULK_IMPORT_STATUS.PENDING and self.created_at < self.stale_pending_cutoff()
+
+    def mark_skipped(self) -> bool:
+        """Mark this PENDING run SKIPPED.
+
+        Compare-and-set on PENDING, so a run that a worker already moved on is
+        left alone. Returns whether this call skipped the run.
+        """
+        now = timezone.now()
+        updated = HulkBulkImport.objects.filter(
+            pk=self.pk,
+            status=self.HULK_BULK_IMPORT_STATUS.PENDING,
+        ).update(
+            status=self.HULK_BULK_IMPORT_STATUS.SKIPPED,
+            completed_at=now,
+        )
+        if not updated:
+            return False
+        logger.warning("Skipping stale hulk bulk import: %s", self.pk)
+        self.status = self.HULK_BULK_IMPORT_STATUS.SKIPPED
+        self.completed_at = now
+        return True
+
+    @classmethod
+    def skip_stale_pending(cls) -> typing.List["HulkBulkImport"]:
+        """Mark every PENDING run older than the wait threshold SKIPPED.
+
+        Frees the single-active-import lock from runs whose Celery task was
+        never delivered. Returns the runs this call skipped.
+        """
+        stale = cls.objects.filter(
+            status=cls.HULK_BULK_IMPORT_STATUS.PENDING,
+            created_at__lt=cls.stale_pending_cutoff(),
+        ).order_by("pk")
+        return [bulk for bulk in stale if bulk.mark_skipped()]
 
 
 class HulkBulkImportDataset(models.Model):

@@ -6,8 +6,11 @@ machine sets + saves timestamps.
 
 from __future__ import annotations
 
+import datetime
+
 from django.core.files.base import ContentFile
 from django.db import IntegrityError
+from django.utils import timezone
 
 from apps.hulk.models import HULK_BULK_RESOURCES, HulkBulkImport, HulkBulkImportDataset
 from apps.users.enums import USER_ROLE
@@ -116,3 +119,66 @@ class TestHulkBulkImportModel(HelixGraphQLTestCase):
         bulk.refresh_from_db()
         self.assertEqual(bulk.status, HulkBulkImport.HULK_BULK_IMPORT_STATUS.FAILED)
         self.assertIsNotNone(bulk.completed_at)
+
+
+def _age_created_at(bulk: HulkBulkImport, minutes: int) -> None:
+    # ``created_at`` is auto_now_add, so backdate it with a queryset update.
+    HulkBulkImport.objects.filter(pk=bulk.pk).update(
+        created_at=timezone.now() - datetime.timedelta(minutes=minutes),
+    )
+    bulk.refresh_from_db()
+
+
+class TestHulkBulkImportStalePending(HelixGraphQLTestCase):
+    STATUS = HulkBulkImport.HULK_BULK_IMPORT_STATUS
+    THRESHOLD = HulkBulkImport.WAIT_TIME_THRESHOLD_IN_MINUTES
+
+    def setUp(self):
+        self.user = create_user_with_role(USER_ROLE.ADMIN.name)
+
+    def _make(self, status, *, age_minutes=0):
+        bulk = HulkBulkImport.objects.create(created_by=self.user, status=status)
+        if age_minutes:
+            _age_created_at(bulk, age_minutes)
+        return bulk
+
+    def test_is_stale_pending(self):
+        self.assertTrue(self._make(self.STATUS.PENDING, age_minutes=self.THRESHOLD + 1).is_stale_pending())
+        self.assertFalse(self._make(self.STATUS.PENDING).is_stale_pending())
+        self.assertFalse(self._make(self.STATUS.IN_PROGRESS, age_minutes=self.THRESHOLD + 1).is_stale_pending())
+
+    def test_mark_skipped_sets_skipped_and_completed_at(self):
+        bulk = self._make(self.STATUS.PENDING)
+        self.assertTrue(bulk.mark_skipped())
+        self.assertEqual(bulk.status, self.STATUS.SKIPPED)
+        self.assertIsNotNone(bulk.completed_at)
+        bulk.refresh_from_db()
+        self.assertEqual(bulk.status, self.STATUS.SKIPPED)
+        self.assertIsNotNone(bulk.completed_at)
+
+    def test_mark_skipped_leaves_a_run_that_left_pending(self):
+        bulk = self._make(self.STATUS.PENDING)
+        # Another process moved the row on after this instance was loaded.
+        HulkBulkImport.objects.filter(pk=bulk.pk).update(status=self.STATUS.IN_PROGRESS)
+        self.assertFalse(bulk.mark_skipped())
+        bulk.refresh_from_db()
+        self.assertEqual(bulk.status, self.STATUS.IN_PROGRESS)
+        self.assertIsNone(bulk.completed_at)
+
+    def test_skip_stale_pending_only_touches_old_pending_rows(self):
+        stale = self._make(self.STATUS.PENDING, age_minutes=self.THRESHOLD + 1)
+        fresh = self._make(self.STATUS.PENDING)
+        old_in_progress = self._make(self.STATUS.IN_PROGRESS, age_minutes=self.THRESHOLD + 1)
+        old_completed = self._make(self.STATUS.COMPLETED, age_minutes=self.THRESHOLD + 1)
+
+        skipped = HulkBulkImport.skip_stale_pending()
+
+        self.assertEqual([b.pk for b in skipped], [stale.pk])
+        for bulk, expected in (
+            (stale, self.STATUS.SKIPPED),
+            (fresh, self.STATUS.PENDING),
+            (old_in_progress, self.STATUS.IN_PROGRESS),
+            (old_completed, self.STATUS.COMPLETED),
+        ):
+            bulk.refresh_from_db()
+            self.assertEqual(bulk.status, expected)

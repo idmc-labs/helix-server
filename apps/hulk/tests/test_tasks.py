@@ -7,12 +7,17 @@ and leaves a row stuck at IN_PROGRESS.
 from __future__ import annotations
 
 import datetime
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
 
 from apps.hulk.models import HulkBulkImport
-from apps.hulk.tasks import HULK_IMPORT_PROGRESS_TIMEOUT, fail_stale_hulk_bulk_imports
+from apps.hulk.tasks import (
+    HULK_IMPORT_PROGRESS_TIMEOUT,
+    fail_stale_hulk_bulk_imports,
+    process_hulk_bulk_import,
+)
 from apps.users.enums import USER_ROLE
 from utils.tests import create_user_with_role
 
@@ -65,3 +70,30 @@ class TestFailStaleHulkBulkImports(TestCase):
         completed.refresh_from_db()
         self.assertEqual(pending.status, HulkBulkImport.HULK_BULK_IMPORT_STATUS.PENDING)
         self.assertEqual(completed.status, HulkBulkImport.HULK_BULK_IMPORT_STATUS.COMPLETED)
+
+
+class TestProcessHulkBulkImportStalePending(TestCase):
+    def setUp(self):
+        self.user = create_user_with_role(USER_ROLE.ADMIN.name)
+
+    def _make_pending(self, *, age_minutes=0):
+        bulk = HulkBulkImport.objects.create(created_by=self.user)
+        HulkBulkImport.objects.filter(pk=bulk.pk).update(
+            created_at=timezone.now() - datetime.timedelta(minutes=age_minutes),
+        )
+        return bulk
+
+    def test_skips_pending_older_than_wait_threshold(self):
+        bulk = self._make_pending(age_minutes=HulkBulkImport.WAIT_TIME_THRESHOLD_IN_MINUTES + 1)
+        with patch("apps.hulk.tasks.HulkBulkImportHandler.handle") as mock_handle:
+            process_hulk_bulk_import(bulk.pk)
+        mock_handle.assert_not_called()
+        bulk.refresh_from_db()
+        self.assertEqual(bulk.status, HulkBulkImport.HULK_BULK_IMPORT_STATUS.SKIPPED)
+        self.assertIsNotNone(bulk.completed_at)
+
+    def test_runs_pending_within_wait_threshold(self):
+        bulk = self._make_pending()
+        with patch("apps.hulk.tasks.HulkBulkImportHandler.handle") as mock_handle:
+            process_hulk_bulk_import(bulk.pk)
+        mock_handle.assert_called_once()

@@ -23,6 +23,14 @@ _ACTIVE_IMPORT_ERROR = gettext(
 )
 
 
+def _active_import_exists() -> bool:
+    # Stale PENDING runs (task never delivered) are skipped first so they do
+    # not hold the lock. IN_PROGRESS runs are freed by
+    # ``fail_stale_hulk_bulk_imports``.
+    HulkBulkImport.skip_stale_pending()
+    return HulkBulkImport.objects.filter(status__in=_ACTIVE_IMPORT_STATUSES).exists()
+
+
 class HulkBulkImportDatasetCreateSerializer(serializers.Serializer):
     """One entry in the ``datasets`` list of the create-mutation input."""
 
@@ -60,14 +68,14 @@ class HulkBulkImportSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         # Global lock: only one bulk import may be active at a time. Reject
-        # creation if any row is still PENDING or IN_PROGRESS. Admins must
-        # clear stuck rows (mark as FAILED) before a new import can be queued.
+        # creation if any row is still PENDING or IN_PROGRESS, after skipping
+        # PENDING rows older than WAIT_TIME_THRESHOLD_IN_MINUTES.
         #
         # This is an early, best-effort check to fail fast (and avoid writing
         # the uploaded files to storage) when an import is obviously already
         # running. It is NOT concurrency-safe on its own — the authoritative
         # guard is the advisory-lock-protected re-check in ``create()``.
-        if HulkBulkImport.objects.filter(status__in=_ACTIVE_IMPORT_STATUSES).exists():
+        if _active_import_exists():
             raise serializers.ValidationError(_ACTIVE_IMPORT_ERROR)
         return attrs
 
@@ -101,7 +109,7 @@ class HulkBulkImportSerializer(serializers.Serializer):
                 cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_ACTIVE_IMPORT_ADVISORY_LOCK_KEY])
             # Authoritative re-check, now that we hold the lock: whoever got
             # here first has already committed (or is about to) their row.
-            if HulkBulkImport.objects.filter(status__in=_ACTIVE_IMPORT_STATUSES).exists():
+            if _active_import_exists():
                 raise serializers.ValidationError(_ACTIVE_IMPORT_ERROR)
             bulk = HulkBulkImport.objects.create(
                 name=validated_data.get("name"),
