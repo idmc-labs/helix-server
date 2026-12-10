@@ -10,7 +10,7 @@ from utils.mutation import generate_input_type_for_serializer
 from utils.permissions import PERMISSION_DENIED_MESSAGE, is_authenticated, permission_checker
 
 from .filters import UpdatedDisplacementExportFilterDataInputType
-from .models import GiddRelease, StatusLog
+from .models import GiddRelease
 from .schema import GiddReleaseMetadataType, GiddReleaseType, GiddStatusLogType
 from .serializers import (
     GiddReleaseSerializer,

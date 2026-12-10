@@ -12,7 +12,7 @@ from unittest import mock
 from django.core.management import CommandError, call_command
 from django.utils import timezone
 
-from apps.gidd.models import StatusLog
+from apps.gidd.models import GiddRelease, StatusLog
 from apps.gidd.tests.test_generation_lock import run_generation
 from apps.gidd.tests.test_gidd_release_mutations import (
     UPDATE_GIDD_DATA_MUTATION,
@@ -223,14 +223,22 @@ class TestVisibilitySetByFirstPublish(HelixTestCase):
 
     def test_draft_is_hidden(self):
         self.assertFalse(self.release.is_visible_in_gidd)
+        self.assertEqual(self.release.status, GiddRelease.Status.DRAFT)
 
     def test_first_successful_run_makes_it_visible(self):
         self._run()
         self.assertTrue(self.release.is_visible_in_gidd)
+        self.assertEqual(self.release.status, GiddRelease.Status.PUBLISHED)
 
     def test_failed_run_keeps_it_hidden(self):
         self._run(fail=True)
         self.assertFalse(self.release.is_visible_in_gidd)
+        self.assertEqual(self.release.status, GiddRelease.Status.DRAFT)
+
+    def test_failed_republish_keeps_it_published(self):
+        self._run()
+        self._run(fail=True)
+        self.assertEqual(self.release.status, GiddRelease.Status.PUBLISHED)
 
     def test_republish_keeps_a_hidden_published_release_hidden(self):
         self._run()
@@ -238,3 +246,4 @@ class TestVisibilitySetByFirstPublish(HelixTestCase):
         self.release.save(update_fields=["is_visible_in_gidd"])
         self._run()
         self.assertFalse(self.release.is_visible_in_gidd)
+        self.assertEqual(self.release.status, GiddRelease.Status.PUBLISHED)

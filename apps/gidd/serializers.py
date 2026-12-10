@@ -366,7 +366,10 @@ class IdpsSaddEstimateSerializer(serializers.ModelSerializer):
 
 
 class GiddReleaseSerializer(MetaInformationSerializerMixin, serializers.ModelSerializer):
-    """Authored fields of a release. `is_live` and `is_visible_in_gidd` are absent on purpose: only generation sets them."""
+    """Authored fields of a release.
+
+    `is_live`, `is_visible_in_gidd` and `status` are absent on purpose: only generation sets them.
+    """
 
     class Meta:
         model = GiddRelease
