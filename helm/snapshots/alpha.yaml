@@ -15,6 +15,7 @@ stringData:
   AWS_S3_ENDPOINT_URL: "https://helix-minio-1.idmc.local.example.com/"
   AWS_S3_SECRET_ACCESS_KEY: "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
   DJANGO_SECRET_KEY: "xyz"
+  HAWK_API_TOKEN: "xyz"
   HCAPTCHA_SECRET: "xyz"
   POSTGRES_DB: "helix"
   POSTGRES_HOST: "helix-backend-1-pg"
@@ -134,7 +135,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/secret: 1b8f1800b5308f129764c60fcba91e698cf868cd1a1a46dba6addaec0cf1a52a
+        checksum/secret: f8143c7da8a86b0271c5e93ccd65557b8f70b7594c5b64c9006eff7898eff97c
         checksum/configmap: 4356f80d381f0ee143e1e02a7d763ed27b28d90550e1f81567dba3c0e5409a1a
       labels:
         app: helix-backend-1
@@ -229,7 +230,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/secret: 1b8f1800b5308f129764c60fcba91e698cf868cd1a1a46dba6addaec0cf1a52a
+        checksum/secret: f8143c7da8a86b0271c5e93ccd65557b8f70b7594c5b64c9006eff7898eff97c
         checksum/configmap: 4356f80d381f0ee143e1e02a7d763ed27b28d90550e1f81567dba3c0e5409a1a
       labels:
         app: helix-backend-1
@@ -317,7 +318,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/secret: 1b8f1800b5308f129764c60fcba91e698cf868cd1a1a46dba6addaec0cf1a52a
+        checksum/secret: f8143c7da8a86b0271c5e93ccd65557b8f70b7594c5b64c9006eff7898eff97c
         checksum/configmap: 4356f80d381f0ee143e1e02a7d763ed27b28d90550e1f81567dba3c0e5409a1a
       labels:
         app: helix-backend-1
@@ -410,7 +411,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/secret: 1b8f1800b5308f129764c60fcba91e698cf868cd1a1a46dba6addaec0cf1a52a
+        checksum/secret: f8143c7da8a86b0271c5e93ccd65557b8f70b7594c5b64c9006eff7898eff97c
         checksum/configmap: 4356f80d381f0ee143e1e02a7d763ed27b28d90550e1f81567dba3c0e5409a1a
       labels:
         app: helix-backend-1
@@ -470,7 +471,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/secret: 1b8f1800b5308f129764c60fcba91e698cf868cd1a1a46dba6addaec0cf1a52a
+        checksum/secret: f8143c7da8a86b0271c5e93ccd65557b8f70b7594c5b64c9006eff7898eff97c
         checksum/configmap: 4356f80d381f0ee143e1e02a7d763ed27b28d90550e1f81567dba3c0e5409a1a
       labels:
         app: helix-backend-1
@@ -542,7 +543,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/secret: 1b8f1800b5308f129764c60fcba91e698cf868cd1a1a46dba6addaec0cf1a52a
+        checksum/secret: f8143c7da8a86b0271c5e93ccd65557b8f70b7594c5b64c9006eff7898eff97c
         checksum/configmap: 4356f80d381f0ee143e1e02a7d763ed27b28d90550e1f81567dba3c0e5409a1a
       labels:
         app: helix-backend-1
@@ -601,7 +602,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/secret: 1b8f1800b5308f129764c60fcba91e698cf868cd1a1a46dba6addaec0cf1a52a
+        checksum/secret: f8143c7da8a86b0271c5e93ccd65557b8f70b7594c5b64c9006eff7898eff97c
         checksum/configmap: 4356f80d381f0ee143e1e02a7d763ed27b28d90550e1f81567dba3c0e5409a1a
       labels:
         app: helix-backend-1
@@ -670,7 +671,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/secret: 1b8f1800b5308f129764c60fcba91e698cf868cd1a1a46dba6addaec0cf1a52a
+        checksum/secret: f8143c7da8a86b0271c5e93ccd65557b8f70b7594c5b64c9006eff7898eff97c
         checksum/configmap: 4356f80d381f0ee143e1e02a7d763ed27b28d90550e1f81567dba3c0e5409a1a
       labels:
         app: helix-backend-1
@@ -731,7 +732,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/secret: 1b8f1800b5308f129764c60fcba91e698cf868cd1a1a46dba6addaec0cf1a52a
+        checksum/secret: f8143c7da8a86b0271c5e93ccd65557b8f70b7594c5b64c9006eff7898eff97c
         checksum/configmap: 4356f80d381f0ee143e1e02a7d763ed27b28d90550e1f81567dba3c0e5409a1a
       labels:
         app: helix-backend-1
