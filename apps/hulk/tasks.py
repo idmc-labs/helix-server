@@ -5,6 +5,7 @@ import logging
 
 from django.utils import timezone
 
+from apps.hulk.bulk.edit import HulkBulkEditHandler
 from apps.hulk.bulk.handler import HulkBulkImportHandler
 from helix.celery import app as celery_app
 
@@ -40,8 +41,10 @@ def process_hulk_bulk_import(bulk_import_id: int):
         bulk_import.mark_skipped()
         return
 
-    handler = HulkBulkImportHandler(bulk_import)
-    handler.handle()
+    if bulk_import.trigger_action:
+        HulkBulkEditHandler(bulk_import).handle()
+    else:
+        HulkBulkImportHandler(bulk_import).handle()
 
 
 @celery_app.task

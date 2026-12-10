@@ -2695,12 +2695,18 @@ type GiddYearType {
   year: Int!
 }
 
+enum HULK_BULK_EDIT_TRIGGER_ACTION {
+  FILL_PCODE
+  FILL_EVENT_NARRATIVE
+}
+
 enum HULK_BULK_IMPORT_DATASET_IMPORT_TYPE {
   ATTACHMENT
   SOURCE_PREVIEW
   ENTRY
   EVENT
   FIGURE
+  FIGURE_LOCATION
 }
 
 enum HULK_BULK_IMPORT_STATUS {
@@ -2723,6 +2729,12 @@ type HouseholdSizeListType {
   totalCount: Int
   page: Int
   pageSize: Int
+}
+
+input HulkBulkEditInputType {
+  name: String!
+  triggerAction: HULK_BULK_EDIT_TRIGGER_ACTION!
+  editFile: Upload!
 }
 
 input HulkBulkImportCreateInputType {
@@ -2774,6 +2786,7 @@ type HulkBulkImportType {
   completedAt: DateTime
   status: HULK_BULK_IMPORT_STATUS!
   statusDisplay: EnumDescription!
+  triggerAction: HULK_BULK_EDIT_TRIGGER_ACTION
   successCount: Int
   failureCount: Int
   skipCount: Int
@@ -2869,6 +2882,7 @@ type MonitoringSubRegionType {
 
 type Mutation {
   triggerHulkBulkImport(data: HulkBulkImportCreateInputType!): TriggerHulkBulkImport
+  triggerHulkBulkEdit(data: HulkBulkEditInputType!): TriggerHulkBulkEdit
   giddUpdateData: GiddUpdateData
   giddUpdateReleaseMetaData(data: ReleaseMetadataInputType!): GiddUpdateReleaseMetaData
   toggleNotificationRead(id: ID!): ToggleNotificationRead
@@ -3988,6 +4002,12 @@ type TriggerBulkOperation {
   errors: [GenericScalar!]
   ok: Boolean
   result: BulkApiOperationObjectType
+}
+
+type TriggerHulkBulkEdit {
+  errors: [GenericScalar!]
+  ok: Boolean
+  result: HulkBulkImportType
 }
 
 type TriggerHulkBulkImport {

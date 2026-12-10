@@ -3,11 +3,12 @@ import logging
 import typing
 from uuid import uuid4
 
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_enumfield import enum
 
+from apps.hawk import jobs as hawk_jobs
 from utils.fields import CachedFileField
 
 logger = logging.getLogger(__name__)
@@ -83,6 +84,12 @@ class HulkBulkImport(models.Model):
         FAILED = 3
         SKIPPED = 4
 
+    class HULK_BULK_EDIT_TRIGGER_ACTION(models.TextChoices):
+        """Hawk jobs whose results a bulk edit writes back (see apps.hulk.bulk.edit)."""
+
+        FILL_PCODE = hawk_jobs.FILL_PCODE, _("Fill P-Code")
+        FILL_EVENT_NARRATIVE = hawk_jobs.FILL_EVENT_NARRATIVE, _("Fill event narrative")
+
     # Operator-supplied label for the run. Optional — rows without one are
     # identified by pk and timestamp.
     name = models.CharField(verbose_name=_("Name"), max_length=255, blank=True, null=True)
@@ -93,6 +100,15 @@ class HulkBulkImport(models.Model):
         verbose_name=_("Created By"),
         related_name="created_%(class)s",
         on_delete=models.PROTECT,
+    )
+
+    # Set for bulk edits, empty for imports.
+    trigger_action = models.CharField(
+        verbose_name=_("Trigger action"),
+        max_length=64,
+        choices=HULK_BULK_EDIT_TRIGGER_ACTION.choices,
+        blank=True,
+        null=True,
     )
 
     # Runtime information
@@ -115,7 +131,12 @@ class HulkBulkImport(models.Model):
     datasets: "models.Manager[HulkBulkImportDataset]"
 
     class Meta:
-        permissions = (("trigger_hulkbulkimport", "Can trigger hulk bulk import"),)
+        permissions = (
+            ("trigger_hulkbulkimport", "Can trigger hulk bulk import"),
+            ("trigger_hulkbulkedit", "Can trigger hulk bulk edit"),
+            ("bulk_edit_fill_pcode", "Can run fill_pcode hulk bulk edits"),
+            ("bulk_edit_fill_event_narrative", "Can run fill_event_narrative hulk bulk edits"),
+        )
 
     def __str__(self):
         return f"HulkBulkImport-{self.pk}"
@@ -149,7 +170,9 @@ class HulkBulkImport(models.Model):
         """Mark this PENDING run SKIPPED.
 
         Compare-and-set on PENDING, so a run that a worker already moved on is
-        left alone. Returns whether this call skipped the run.
+        left alone. Returns whether this call skipped the run. For a bulk edit,
+        the skip file lists every entity of the edit file as ``run_skipped``,
+        written once the current transaction commits.
         """
         now = timezone.now()
         updated = HulkBulkImport.objects.filter(
@@ -164,6 +187,11 @@ class HulkBulkImport(models.Model):
         logger.warning("Skipping stale hulk bulk import: %s", self.pk)
         self.status = self.HULK_BULK_IMPORT_STATUS.SKIPPED
         self.completed_at = now
+        if self.trigger_action:
+            from apps.hulk.bulk.edit import write_run_skipped
+
+            pk = self.pk
+            transaction.on_commit(lambda: write_run_skipped(pk))
         return True
 
     @classmethod
@@ -194,6 +222,8 @@ class HulkBulkImportDataset(models.Model):
         ENTRY = 2
         EVENT = 3
         FIGURE = 4
+        # Bulk edit targets
+        FIGURE_LOCATION = 5
 
     bulk_import = models.ForeignKey(
         "hulk.HulkBulkImport",

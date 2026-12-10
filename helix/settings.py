@@ -65,6 +65,9 @@ env = environ.Env(
     # Attachment. Helix's own storage endpoint (AWS_S3_ENDPOINT_URL) is always allowed
     # and needs no entry here; see apps.hulk.bulk.url_guard.
     HULK_FETCH_ALLOWED_HOSTS=(list, []),
+    # Hulk bulk edit (Hawk write-back): largest edit file the API accepts, and most lines a run applies.
+    HULK_BULK_EDIT_MAX_BYTES=(int, 10485760),
+    HULK_BULK_EDIT_MAX_LINES=(int, 5000),
     # Redis URL
     DJANGO_CACHE_REDIS_URL=str,  # redis://redis:6379/1
     DJANGO_EXTERNAL_API_CACHE_REDIS_URL=str,  # redis://redis:6379/1
@@ -535,6 +538,11 @@ HULK_DIRECT_ACCESS_BUCKETS = [b.strip() for b in env("HULK_DIRECT_ACCESS_BUCKETS
 # Hulk bulk-import: hosts exempt from the "must resolve to a public address" rule
 # applied to every downloaded `file_url` (see envvar docstring above).
 HULK_FETCH_ALLOWED_HOSTS = [h.strip() for h in env("HULK_FETCH_ALLOWED_HOSTS") if h.strip()]
+
+# Hulk bulk edit: the API refuses larger edit files without reading them; the worker
+# fails runs with more lines.
+HULK_BULK_EDIT_MAX_BYTES = env("HULK_BULK_EDIT_MAX_BYTES")
+HULK_BULK_EDIT_MAX_LINES = env("HULK_BULK_EDIT_MAX_LINES")
 
 # HEALTH-CHECK
 REDIS_URL = DJANGO_CACHE_REDIS_URL
