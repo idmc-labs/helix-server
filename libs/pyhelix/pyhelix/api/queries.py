@@ -229,6 +229,23 @@ class GraphqlQuery:
         }
     """
 
+    # Shape of the trigger_hulk_bulk_edit mutation. ``editFile`` is null in the
+    # variables; the file rides on the multipart envelope, see
+    # ``HelixClient.trigger_hulk_bulk_edit``.
+    trigger_hulk_bulk_edit_query = """
+        mutation pyhelixTriggerHulkBulkEdit($data: HulkBulkEditInputType!) {
+          triggerHulkBulkEdit(data: $data) {
+            ok
+            errors
+            result {
+              id
+              name
+              status
+            }
+          }
+        }
+    """
+
     @classmethod
     def login(cls, email: str, password: str):
         return {

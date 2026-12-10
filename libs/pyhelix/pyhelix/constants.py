@@ -273,6 +273,12 @@ class HULK_BULK_IMPORT_STATUS(enum.Enum):
     SKIPPED = 4
 
 
+# Clone of HulkBulkImport.HULK_BULK_EDIT_TRIGGER_ACTION
+class HULK_BULK_EDIT_TRIGGER_ACTION(enum.Enum):
+    FILL_PCODE = "fill_pcode"
+    FILL_EVENT_NARRATIVE = "fill_event_narrative"
+
+
 # Clone of Figure.flow_list()
 FIGURE_FLOW_LIST = [
     FIGURE_CATEGORY_TYPES.NEW_DISPLACEMENT.value,
