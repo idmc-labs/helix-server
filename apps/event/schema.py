@@ -35,6 +35,7 @@ from apps.event.models import (
     Violence,
     ViolenceSubType,
 )
+from apps.hawk.models import HAWK_PROCESSING_FIELDS
 from utils.graphene.enums import EnumDescription
 from utils.graphene.fields import DjangoPaginatedListObjectField
 from utils.graphene.pagination import PageGraphqlPaginationWithoutCount
@@ -267,7 +268,15 @@ class EventType(RelationBatchedDjangoObjectType):
         # reportSet/extractionquerySet are the reports and saved extraction queries whose stored
         # figure filter names this event; reportList and extractionQueryList cannot filter on that
         # selection, so neither has a bounded replacement.
-        exclude_fields = ("figures", "gidd_events", "glide_numbers", "report_set", "extractionquery_set")
+        exclude_fields = (
+            "figures",
+            "gidd_events",
+            "glide_numbers",
+            "report_set",
+            "extractionquery_set",
+            # Hawk bookkeeping is shown in the admin only.
+            *HAWK_PROCESSING_FIELDS,
+        )
 
     event_type = graphene.Field(CrisisTypeGrapheneEnum)
     event_type_display = EnumDescription(source="get_event_type_display")

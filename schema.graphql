@@ -1612,6 +1612,7 @@ type EventType {
   endDate: Date!
   endDateAccuracy: DATE_ACCURACY
   eventNarrative: String
+  eventNarrativeHawk: String
   osvSubType: OsvSubObjectType
   ignoreQa: Boolean!
   contextOfViolence: [ContextOfViolenceType!]!

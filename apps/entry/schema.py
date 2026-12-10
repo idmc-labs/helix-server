@@ -48,6 +48,7 @@ from apps.extraction.filters import (
     FigureExtractionFilterSet,
     ReportFigureExtractionFilterSet,
 )
+from apps.hawk.models import HAWK_PROCESSING_FIELDS
 from apps.organization.schema import OrganizationListType
 from apps.review.enums import ReviewCommentTypeEnum, ReviewFieldTypeEnum
 from utils.graphene.enums import EnumDescription
@@ -97,7 +98,8 @@ class FigureLocationType(RelationBatchedDjangoObjectType):
         model = FigureLocation
         # figures is unbounded fan-out; figureList has no geo-location filter, so there is
         # no bounded replacement for it.
-        exclude_fields = ("figures",)
+        # Hawk bookkeeping is shown in the admin only.
+        exclude_fields = ("figures", *HAWK_PROCESSING_FIELDS)
 
     accuracy = graphene.Field(AccuracyGrapheneEnum)
     accuracy_display = EnumDescription(source="get_accuracy_display")

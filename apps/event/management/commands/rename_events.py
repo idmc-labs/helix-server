@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.event.models import Event
+from apps.hawk.jobs import recompute_hawk_hash
 from helix.managers import BulkUpdateManager
 
 logger = logging.getLogger(__name__)
@@ -22,10 +23,12 @@ class Command(BaseCommand):
         Processes the CSV file and updates the database.
         """
         bulk_mgr = BulkUpdateManager(["name"], chunk_size=1000)
+        event_ids = []
 
         with open(file_path, "r") as file:
             reader = csv.DictReader(file)
             for row in reader:
+                event_ids.append(row["id"])
                 bulk_mgr.add(
                     Event(
                         id=row["id"],
@@ -34,6 +37,7 @@ class Command(BaseCommand):
                 )
 
         bulk_mgr.done()
+        recompute_hawk_hash(Event.objects.filter(id__in=event_ids))
         self.stdout.write(self.style.SUCCESS(f"Bulk update summary: {bulk_mgr.summary()}"))
 
     @transaction.atomic()

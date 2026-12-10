@@ -184,6 +184,7 @@ LOCAL_APPS = [
     "gidd",
     "common",
     "hulk",
+    "hawk",
 ]
 
 THIRD_PARTY_APPS = [

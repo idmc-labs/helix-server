@@ -29,6 +29,8 @@ from apps.entry.utils import (
     figure_to_idu_input,
     generate_idu_excerpt,
 )
+from apps.hawk.jobs import recompute_hawk_hash
+from apps.hawk.models import HAWK_PROCESSING_FIELDS
 from apps.review.models import UnifiedReviewComment
 from utils.common import round_half_up
 from utils.validations import (
@@ -118,7 +120,8 @@ class FigureLocationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = FigureLocation
-        fields = "__all__"
+        # Nested input types list every serializer field, read-only ones included.
+        exclude = HAWK_PROCESSING_FIELDS
         extra_kwargs = {
             "uuid": {"validators": [], "required": True},
             "geocoder": {"required": True, "allow_null": False},
@@ -587,6 +590,7 @@ class FigureSerializer(
         sources = validated_data.pop("sources", [])
         if geo_locations:
             geo_locations = FigureLocation.objects.bulk_create([FigureLocation(**each) for each in geo_locations])
+            recompute_hawk_hash(FigureLocation.objects.filter(id__in=[location.id for location in geo_locations]))
 
         if disaggregation_ages:
             disaggregation_ages = DisaggregatedAge.objects.bulk_create(
