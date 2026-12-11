@@ -48,6 +48,7 @@ from apps.contrib.models import (
     MetaInformationArchiveAbstractModel,
     UUIDAbstractModel,
 )
+from apps.hawk.models import HawkProcessingModel, hawk_sweep_index
 from apps.notification.models import Notification
 from apps.parking_lot.models import ParkedItem
 from apps.review.models import Review
@@ -64,7 +65,7 @@ User = get_user_model()
 CANNOT_UPDATE_MESSAGE = _("You cannot sign off the entry.")
 
 
-class FigureLocation(UUIDAbstractModel, models.Model):
+class FigureLocation(UUIDAbstractModel, HawkProcessingModel, models.Model):
     # figure.geoLocations
     ORDERING_ALLOWLIST = frozenset(
         {
@@ -180,6 +181,7 @@ class FigureLocation(UUIDAbstractModel, models.Model):
         indexes = [
             models.Index(fields=["name"]),
             models.Index(fields=["display_name"]),
+            hawk_sweep_index("entry_figloc_hawk_sweep_idx"),
         ]
 
 

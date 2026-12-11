@@ -7,6 +7,8 @@ from apps.hulk.models import HulkBulkImport, HulkBulkImportDataset
 class HulkBulkImportAdmin(admin.ModelAdmin):
     list_display = (
         "id",
+        "name",
+        "trigger_action",
         "created_by",
         "status",
         "created_at",
@@ -15,7 +17,7 @@ class HulkBulkImportAdmin(admin.ModelAdmin):
         "celery_task_id",
         "celery_state",
     )
-    list_filter = ("status",)
+    list_filter = ("status", "trigger_action")
     readonly_fields = (
         "created_at",
         "started_at",

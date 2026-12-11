@@ -7,7 +7,11 @@ from utils.graphene.pagination import GatedPageGraphqlPagination
 from utils.graphene.types import CustomDjangoListObjectType
 from utils.permissions import is_authenticated
 
-from .enums import HulkBulkImportDatasetImportTypeEnum, HulkBulkImportStatusEnum
+from .enums import (
+    HulkBulkEditTriggerActionEnum,
+    HulkBulkImportDatasetImportTypeEnum,
+    HulkBulkImportStatusEnum,
+)
 from .filters import HulkBulkImportFilter
 from .models import HulkBulkImport, HulkBulkImportDataset
 
@@ -71,6 +75,8 @@ class HulkBulkImportType(DjangoObjectType):
 
     status = graphene.Field(HulkBulkImportStatusEnum, required=True)
     status_display = EnumDescription(source="get_status_display", required=True)
+    # Set for bulk edits, empty for imports.
+    trigger_action = graphene.Field(HulkBulkEditTriggerActionEnum)
 
     # Aggregates are computed on read from the dataset rows — there's no
     # denormalised column on HulkBulkImport itself.

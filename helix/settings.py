@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 from helix.aws.secrets_manager import fetch_db_credentials_from_secret_arn
 
@@ -65,6 +66,25 @@ env = environ.Env(
     # Attachment. Helix's own storage endpoint (AWS_S3_ENDPOINT_URL) is always allowed
     # and needs no entry here; see apps.hulk.bulk.url_guard.
     HULK_FETCH_ALLOWED_HOSTS=(list, []),
+    # Hulk bulk edit (Hawk write-back): largest edit file the API accepts, and most lines a run applies.
+    HULK_BULK_EDIT_MAX_BYTES=(int, 10485760),
+    HULK_BULK_EDIT_MAX_LINES=(int, 5000),
+    # Hawk processing service: integration switch, push API URL and its ApiClient token.
+    # URL and token are required while the integration is enabled.
+    HAWK_INTEGRATION_ENABLED=(bool, False),
+    HAWK_API_URL=(str, ""),
+    HAWK_API_TOKEN=(str, ""),
+    HAWK_HTTP_TIMEOUT_SECONDS=(int, 30),
+    # Hawk sweep: entities per push and pushes per job per sweep.
+    HAWK_SWEEP_BATCH_SIZE_FILL_PCODE=(int, 1000),
+    HAWK_SWEEP_BATCH_SIZE_FILL_EVENT_NARRATIVE=(int, 100),
+    HAWK_SWEEP_MAX_BATCHES=(int, 10),
+    # Hawk sweep: minutes before a sent entity that is still flagged is pushed again.
+    HAWK_RESEND_THRESHOLD_MINUTES=(int, 360),
+    # Hawk alert: pushes of one entity before it is reported.
+    HAWK_ALERT_REQUEST_COUNT_LIMIT=(int, 5),
+    # Hawk errors: minutes between Sentry events for the same error.
+    HAWK_SENTRY_COOLDOWN_MINUTES=(int, 60),
     # Redis URL
     DJANGO_CACHE_REDIS_URL=str,  # redis://redis:6379/1
     DJANGO_EXTERNAL_API_CACHE_REDIS_URL=str,  # redis://redis:6379/1
@@ -85,6 +105,8 @@ env = environ.Env(
     AWS_DEFAULT_REGION=(str, None),
     AWS_REGION=(str, None),
     INTERNAL_BOT_EMAIL=(str, "helix-internal-bot@idmc.ch"),
+    # Default email (and username) of Hawk's Helix user (create_hawk_user).
+    HAWK_BOT_EMAIL=(str, "ch.datainfo+hawk-bot@idmc.ch"),
     BACKEND_BASE_URL=str,  # http://localhost:9000
     FRONTEND_BASE_URL=str,  # http://localhost:3000
     HCAPTCHA_SECRET=str,
@@ -184,6 +206,7 @@ LOCAL_APPS = [
     "gidd",
     "common",
     "hulk",
+    "hawk",
 ]
 
 THIRD_PARTY_APPS = [
@@ -448,6 +471,7 @@ AWS_SES_REGION_ENDPOINT = env("AWS_SES_REGION_ENDPOINT") or f"email.{AWS_SES_REG
 
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL")
 INTERNAL_BOT_EMAIL = env("INTERNAL_BOT_EMAIL")
+HAWK_BOT_EMAIL = env("HAWK_BOT_EMAIL")
 
 # https://docs.djangoproject.com/en/3.1/ref/settings/#std:setting-APPEND_SLASH
 APPEND_SLASH = False
@@ -534,6 +558,35 @@ HULK_DIRECT_ACCESS_BUCKETS = [b.strip() for b in env("HULK_DIRECT_ACCESS_BUCKETS
 # Hulk bulk-import: hosts exempt from the "must resolve to a public address" rule
 # applied to every downloaded `file_url` (see envvar docstring above).
 HULK_FETCH_ALLOWED_HOSTS = [h.strip() for h in env("HULK_FETCH_ALLOWED_HOSTS") if h.strip()]
+
+# Hulk bulk edit: the API refuses larger edit files without reading them; the worker
+# fails runs with more lines.
+HULK_BULK_EDIT_MAX_BYTES = env("HULK_BULK_EDIT_MAX_BYTES")
+HULK_BULK_EDIT_MAX_LINES = env("HULK_BULK_EDIT_MAX_LINES")
+
+
+def check_hawk_settings(enabled: bool, api_url: str, api_token: str) -> None:
+    """Raises ImproperlyConfigured when the Hawk integration is enabled without its URL or token."""
+    if not enabled:
+        return
+    missing = [name for name, value in (("HAWK_API_URL", api_url), ("HAWK_API_TOKEN", api_token)) if not value]
+    if missing:
+        raise ImproperlyConfigured(f"HAWK_INTEGRATION_ENABLED is true but {', '.join(missing)} is empty")
+
+
+# Hawk processing service (see envvar comments above). While HAWK_INTEGRATION_ENABLED is false,
+# nothing is pushed to Hawk and the URL and token may be empty.
+HAWK_INTEGRATION_ENABLED = env("HAWK_INTEGRATION_ENABLED")
+HAWK_API_URL = env("HAWK_API_URL")
+HAWK_API_TOKEN = env("HAWK_API_TOKEN")
+check_hawk_settings(HAWK_INTEGRATION_ENABLED, HAWK_API_URL, HAWK_API_TOKEN)
+HAWK_HTTP_TIMEOUT_SECONDS = env("HAWK_HTTP_TIMEOUT_SECONDS")
+HAWK_SWEEP_BATCH_SIZE_FILL_PCODE = env("HAWK_SWEEP_BATCH_SIZE_FILL_PCODE")
+HAWK_SWEEP_BATCH_SIZE_FILL_EVENT_NARRATIVE = env("HAWK_SWEEP_BATCH_SIZE_FILL_EVENT_NARRATIVE")
+HAWK_SWEEP_MAX_BATCHES = env("HAWK_SWEEP_MAX_BATCHES")
+HAWK_RESEND_THRESHOLD_MINUTES = env("HAWK_RESEND_THRESHOLD_MINUTES")
+HAWK_ALERT_REQUEST_COUNT_LIMIT = env("HAWK_ALERT_REQUEST_COUNT_LIMIT")
+HAWK_SENTRY_COOLDOWN_MINUTES = env("HAWK_SENTRY_COOLDOWN_MINUTES")
 
 # HEALTH-CHECK
 REDIS_URL = DJANGO_CACHE_REDIS_URL

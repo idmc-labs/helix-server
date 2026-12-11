@@ -35,6 +35,7 @@ app:
     AWS_S3_SECRET_ACCESS_KEY: XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
     SENTRY_DSN: https://xyz@sentry.local.example.com/14
     HCAPTCHA_SECRET: "xyz"
+    HAWK_API_TOKEN: "xyz"
 
   hooks:
     enabled: true

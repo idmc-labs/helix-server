@@ -22,6 +22,7 @@ from apps.contrib.models import (
 )
 from apps.crisis.models import Crisis
 from apps.entry.models import Figure
+from apps.hawk.models import HawkProcessingModel, hawk_sweep_index
 from apps.users.models import USER_ROLE, User
 from utils.common import add_clone_prefix
 from utils.db import Array
@@ -264,7 +265,7 @@ class DisasterSubType(NameAttributedModels):
     )
 
 
-class Event(MetaInformationArchiveAbstractModel, models.Model):
+class Event(MetaInformationArchiveAbstractModel, HawkProcessingModel, models.Model):
     # eventList
     ORDERING_ALLOWLIST = frozenset(
         {
@@ -403,6 +404,13 @@ class Event(MetaInformationArchiveAbstractModel, models.Model):
         null=True,
     )
     event_narrative = models.TextField(verbose_name=_("Event Narrative"), null=True)
+    event_narrative_hawk = models.TextField(
+        verbose_name=_("Event Narrative (Hawk)"),
+        null=True,
+        blank=True,
+        editable=False,
+        help_text=_("Event narrative written by Hawk."),
+    )
     osv_sub_type = models.ForeignKey(
         "OsvSubType", verbose_name=_("OSV sub type"), blank=True, null=True, related_name="events", on_delete=models.SET_NULL
     )
@@ -453,6 +461,7 @@ class Event(MetaInformationArchiveAbstractModel, models.Model):
             # LAST, so the list seq-scanned all events + top-N sorted. This expression
             # index matches the ordering, turning it into an index scan.
             models.Index(models.F("created_at").desc(nulls_last=True), name="event_created_at_desc_idx"),
+            hawk_sweep_index("event_event_hawk_sweep_idx"),
         ]
 
         permissions = (

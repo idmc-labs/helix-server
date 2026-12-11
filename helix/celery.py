@@ -97,6 +97,12 @@ app.conf.beat_schedule = {
         "args": [],
         **_every_minutes(15),
     },
+    # Pushes entities flagged for Hawk processing (apps.hawk).
+    "sweep-hawk": {
+        "task": "apps.hawk.tasks.sweep_hawk",
+        "args": [],
+        **_every_minutes(10),
+    },
 }
 
 # Load task modules from all registered Django apps.

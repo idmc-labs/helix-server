@@ -12,7 +12,7 @@ from pathlib import Path
 import httpx
 
 from pyhelix.api_types import HulkBulkImportState
-from pyhelix.constants import HULK_BULK_IMPORT_STATUS
+from pyhelix.constants import HULK_BULK_EDIT_TRIGGER_ACTION, HULK_BULK_IMPORT_STATUS
 
 from .entities import (
     HelixCountry,
@@ -48,6 +48,14 @@ HULK_BULK_TERMINAL_STATUSES = frozenset(
         HULK_BULK_IMPORT_STATUS.SKIPPED,
     }
 )
+
+
+# Part of helix's error when another HulkBulkImport is pending or in progress.
+HULK_BULK_IMPORT_BUSY_MESSAGE = "already pending or in progress"
+
+
+class HulkBulkImportBusyError(RuntimeError):
+    """Helix refused the run because another HulkBulkImport is pending or in progress."""
 
 
 class HelixEndpoint:
@@ -195,6 +203,68 @@ class HelixClient:
         result = body["data"]["triggerHulkBulkImport"]
         if not result.get("ok"):
             raise RuntimeError(f"triggerHulkBulkImport rejected: {result.get('errors')}")
+        return result["result"]["id"]
+
+    def trigger_hulk_bulk_edit(
+        self,
+        edit_file: typing.Union[str, Path],
+        *,
+        trigger_action: typing.Union[str, HULK_BULK_EDIT_TRIGGER_ACTION],
+        name: str,
+    ) -> str:
+        """
+        Trigger a HulkBulkImport that edits existing rows (Hawk write-back).
+        Returns the new ``HulkBulkImport.id``.
+
+        ``edit_file`` is a JSONL file, one ``{"id", "fields", "preconditions"}``
+        object per line. ``trigger_action`` is a ``HULK_BULK_EDIT_TRIGGER_ACTION``
+        member or its name (``"FILL_PCODE"``, ``"FILL_EVENT_NARRATIVE"``).
+
+        Sends a graphene-file-upload multipart request::
+
+            variables.data = {name, triggerAction, editFile: null}
+            map = {"0": ["variables.data.editFile"]}
+
+        The file part is named ``<name>.jsonl`` (``application/x-jsonlines``).
+        Raises ``HulkBulkImportBusyError`` when another HulkBulkImport is pending
+        or in progress, ``RuntimeError`` for any other refusal.
+        """
+        if isinstance(trigger_action, HULK_BULK_EDIT_TRIGGER_ACTION):
+            action_name = trigger_action.name
+        elif trigger_action in HULK_BULK_EDIT_TRIGGER_ACTION.__members__:
+            action_name = trigger_action
+        else:
+            raise ValueError(f"trigger_hulk_bulk_edit: unknown trigger_action {trigger_action!r}")
+        p = Path(edit_file)
+        if not p.exists():
+            raise FileNotFoundError(f"Edit JSONL missing: {p}")
+
+        operations = {
+            "operationName": "pyhelixTriggerHulkBulkEdit",
+            "query": GraphqlQuery.trigger_hulk_bulk_edit_query,
+            "variables": {"data": {"name": name, "triggerAction": action_name, "editFile": None}},
+        }
+        with p.open("rb") as fh:
+            resp = self._client.post(
+                self.endpoint.graphql,
+                data={
+                    "operations": json.dumps(operations),
+                    "map": json.dumps({"0": ["variables.data.editFile"]}),
+                },
+                files={"0": (f"{name}.jsonl", fh, "application/x-jsonlines")},
+                timeout=None,
+            )
+        if resp.status_code >= 400:
+            raise RuntimeError(f"triggerHulkBulkEdit HTTP {resp.status_code}: {resp.text[:500]!r}")
+        body = resp.json()
+        if body.get("errors"):
+            raise RuntimeError(f"triggerHulkBulkEdit graphql errors: {body['errors']}")
+        result = body["data"]["triggerHulkBulkEdit"]
+        if not result.get("ok"):
+            errors = result.get("errors")
+            if HULK_BULK_IMPORT_BUSY_MESSAGE in json.dumps(errors):
+                raise HulkBulkImportBusyError(f"triggerHulkBulkEdit rejected: {errors}")
+            raise RuntimeError(f"triggerHulkBulkEdit rejected: {errors}")
         return result["result"]["id"]
 
     def get_hulk_bulk_import(self, id: str) -> HulkBulkImportState:

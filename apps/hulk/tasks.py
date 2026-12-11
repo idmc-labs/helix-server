@@ -5,6 +5,7 @@ import logging
 
 from django.utils import timezone
 
+from apps.hulk.bulk.edit import HulkBulkEditHandler
 from apps.hulk.bulk.handler import HulkBulkImportHandler
 from helix.celery import app as celery_app
 
@@ -36,15 +37,14 @@ def process_hulk_bulk_import(bulk_import_id: int):
     # If the row sat in PENDING longer than the threshold (worker outage,
     # backed-up queue), skip it rather than running a possibly stale import.
     # Already-progressed rows are left to the handler's own CAS guard.
-    if bulk_import.status == HulkBulkImport.HULK_BULK_IMPORT_STATUS.PENDING and (
-        timezone.now() - bulk_import.created_at > datetime.timedelta(minutes=HulkBulkImport.WAIT_TIME_THRESHOLD_IN_MINUTES)
-    ):
-        logger.warning("Skipping stale hulk bulk import: %s", bulk_import_id)
-        bulk_import.update_status(HulkBulkImport.HULK_BULK_IMPORT_STATUS.SKIPPED)
+    if bulk_import.is_stale_pending():
+        bulk_import.mark_skipped()
         return
 
-    handler = HulkBulkImportHandler(bulk_import)
-    handler.handle()
+    if bulk_import.trigger_action:
+        HulkBulkEditHandler(bulk_import).handle()
+    else:
+        HulkBulkImportHandler(bulk_import).handle()
 
 
 @celery_app.task
@@ -55,8 +55,9 @@ def fail_stale_hulk_bulk_imports():
     finishing, so the task's own time limit never fired) otherwise blocks every
     new import indefinitely, since only one import may be active at a time.
     Anything that has been IN_PROGRESS past the max run time cannot still be
-    running legitimately, so mark it FAILED. PENDING rows are handled separately
-    by ``process_hulk_bulk_import`` (the WAIT_TIME_THRESHOLD stale-skip).
+    running legitimately, so mark it FAILED. PENDING rows past the
+    WAIT_TIME_THRESHOLD are skipped by ``HulkBulkImport.skip_stale_pending``
+    (trigger lock) and ``process_hulk_bulk_import``.
     """
     stale = HulkBulkImport.objects.filter(
         status=HulkBulkImport.HULK_BULK_IMPORT_STATUS.IN_PROGRESS,

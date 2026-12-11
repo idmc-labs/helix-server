@@ -19,6 +19,7 @@ import dataclasses
 import difflib
 import enum as _enum
 import io
+import json
 import os
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -133,6 +134,12 @@ ENUM_SPECS: List[EnumSpec] = [
         HulkBulkImport.HULK_BULK_IMPORT_STATUS,
         set(),
     ),
+    (
+        "HULK_BULK_EDIT_TRIGGER_ACTION",
+        "HulkBulkImport.HULK_BULK_EDIT_TRIGGER_ACTION",
+        HulkBulkImport.HULK_BULK_EDIT_TRIGGER_ACTION,
+        set(),
+    ),
 ]
 
 # Plain scalar constants shared with pyhelix. Django is the single source of
@@ -191,6 +198,13 @@ def _labels_in_source_order(
     return out
 
 
+def _render_value(value: Any) -> str:
+    """Python literal for an enum value, strings double-quoted to match the formatter."""
+    if isinstance(value, str):
+        return json.dumps(value)
+    return repr(value)
+
+
 def _render_enum(spec: EnumSpec) -> str:
     out_name, source_label, enum_cls, deprecated = spec
     members: Iterable[Any] = list(enum_cls)  # type: ignore[arg-type]
@@ -198,7 +212,7 @@ def _render_enum(spec: EnumSpec) -> str:
     buf.write(f"# Clone of {source_label}\n")
     buf.write(f"class {out_name}(enum.Enum):\n")
     for member in members:
-        buf.write(f"    {member.name} = {member.value}\n")
+        buf.write(f"    {member.name} = {_render_value(member.value)}\n")
 
     labelled = _labels_in_source_order(enum_cls)
     if labelled is not None:
