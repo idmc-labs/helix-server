@@ -22,9 +22,16 @@ from utils.tests import HelixTestCase
 GENERATION_STEPS = [
     "apps.gidd.tasks.update_new_gidd_tables",
     "apps.gidd.tasks.update_public_figure_analysis",
-    "apps.gidd.tasks.update_idps_sadd_estimates_country_names",
+    "apps.gidd.tasks.build_gidd_sadd_population",
+    "apps.gidd.tasks.build_idps_sadd_estimates",
     "apps.gidd.tasks.update_gidd_event_and_gidd_figure_data",
 ]
+
+# build_idps_sadd_estimates returns the no-population list; mock must return a list or the
+# StatusLog JSONField update raises a FieldError.
+_STEP_RETURN_VALUES = {
+    "apps.gidd.tasks.build_idps_sadd_estimates": [],
+}
 
 
 def run_generation(log_id, insert_row=None):
@@ -37,7 +44,7 @@ def run_generation(log_id, insert_row=None):
     with contextlib.ExitStack() as patches:
         patches.enter_context(mock.patch(GENERATION_STEPS[0], side_effect=insert_row or (lambda: None)))
         for step in GENERATION_STEPS[1:]:
-            patches.enter_context(mock.patch(step))
+            patches.enter_context(mock.patch(step, return_value=_STEP_RETURN_VALUES.get(step)))
         update_gidd_data(log_id)
 
 

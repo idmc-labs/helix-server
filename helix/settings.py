@@ -124,6 +124,10 @@ GIDD_EXPORT_CACHE_DISABLED = env("GIDD_EXPORT_CACHE_DISABLED")
 # Attachment Size Limits
 DJANGO_MAX_UPLOAD_SIZE = 20971520  # Size defined in bytes (20 MB)
 
+# Maximum size for a single WPP population CSV upload. Each UN WPP single-year file
+# is several hundred MB; measure a real download and tighten this limit accordingly.
+SADD_WPP_MAX_FILE_SIZE = 536870912  # 512 MB
+
 S3_OBJECT_PRESIGNED_URL_TTL = 3600  # Size defined in seconds (60 Minutes)
 
 # Quick-start development settings - unsuitable for production

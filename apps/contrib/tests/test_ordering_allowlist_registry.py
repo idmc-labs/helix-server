@@ -148,6 +148,13 @@ EXPECTED = {
         "id",
         "name",
     ],
+    "country.SaddPopulation": [
+        "country",
+        "created_at",
+        "id",
+        "sex",
+        "year",
+    ],
     "country.Summary": [
         "created_at",
         "id",

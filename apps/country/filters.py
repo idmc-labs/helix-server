@@ -15,6 +15,7 @@ from apps.country.models import (
     GeographicalGroup,
     HouseholdSize,
     MonitoringSubRegion,
+    SaddPopulation,
     Summary,
 )
 from apps.extraction.filters import (
@@ -230,3 +231,26 @@ HouseholdSizeFilterDataType, HouseholdSizeFilterDataTypeInputType = generate_typ
     "HouseholdSizeFilterDataType",
     "HouseholdSizeFilterDataTypeInputType",
 )
+
+
+class SaddPopulationFilter(django_filters.FilterSet):
+    year = django_filters.NumberFilter(method="filter_year")
+    countries = IDListFilter(method="filter_countries")
+
+    def filter_year(self, qs, name, value):
+        if value is None:
+            return qs
+        return qs.filter(year=value)
+
+    def filter_countries(self, qs, name, value):
+        if value is None:
+            return qs
+        return qs.filter(country__in=value)
+
+    @property
+    def qs(self):
+        return super().qs.filter(is_active=True)
+
+    class Meta:
+        model = SaddPopulation
+        fields = []
