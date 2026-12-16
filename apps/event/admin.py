@@ -1,5 +1,6 @@
 from django.contrib import admin
 
+from apps.contrib.admin import KeyedModelAdmin
 from apps.event.models import (
     Actor,
     DisasterCategory,
@@ -13,11 +14,11 @@ from apps.event.models import (
 )
 
 admin.site.register(Event)
-admin.site.register(Violence)
-admin.site.register(ViolenceSubType)
+admin.site.register(Violence, KeyedModelAdmin)
+admin.site.register(ViolenceSubType, KeyedModelAdmin)
 admin.site.register(Actor)
-admin.site.register(DisasterType)
-admin.site.register(DisasterSubType)
-admin.site.register(DisasterCategory)
-admin.site.register(DisasterSubCategory)
+admin.site.register(DisasterType, KeyedModelAdmin)
+admin.site.register(DisasterSubType, KeyedModelAdmin)
+admin.site.register(DisasterCategory, KeyedModelAdmin)
+admin.site.register(DisasterSubCategory, KeyedModelAdmin)
 admin.site.register(EventCode)
