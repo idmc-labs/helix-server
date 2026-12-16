@@ -1276,6 +1276,7 @@ type DisasterCategoryListType {
 
 type DisasterCategoryType {
   id: ID!
+  key: String
   name: String!
   subCategories(filters: DisasterSubCategoryFilterDataInputType, ordering: String): DisasterSubCategoryListType
 }
@@ -1293,6 +1294,7 @@ type DisasterSubCategoryListType {
 
 type DisasterSubCategoryType {
   id: ID!
+  key: String
   name: String!
   types(filters: DisasterTypeFilterDataInputType, ordering: String): DisasterTypeObjectListType
 }
@@ -1306,6 +1308,7 @@ type DisasterSubObjectListType {
 
 type DisasterSubObjectType {
   id: ID!
+  key: String
   name: String!
   iduName: String
 }
@@ -1327,6 +1330,7 @@ type DisasterTypeObjectListType {
 
 type DisasterTypeObjectType {
   id: ID!
+  key: String
   name: String!
   subTypes(filters: DisasterSubTypeFilterDataInputType, ordering: String): DisasterSubObjectListType
 }
@@ -2422,6 +2426,7 @@ type GeographicalGroupListType {
 
 type GeographicalGroupType {
   id: ID!
+  key: String
   name: String!
   countrySet: [CountryType!]!
 }
@@ -4339,6 +4344,7 @@ type ViolenceSubObjectListType {
 
 type ViolenceSubObjectType {
   id: ID!
+  key: String
   name: String!
   iduName: String
 }
@@ -4349,6 +4355,7 @@ input ViolenceSubTypeFilterDataInputType {
 
 type ViolenceType {
   id: ID!
+  key: String
   name: String!
   subTypes(filters: ViolenceSubTypeFilterDataInputType, ordering: String): ViolenceSubObjectListType
 }
