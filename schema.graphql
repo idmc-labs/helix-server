@@ -251,6 +251,12 @@ enum CRISIS_TYPE {
   OTHER
 }
 
+type CarryOverHouseholdSize {
+  errors: [GenericScalar!]
+  ok: Boolean
+  result: [CountryHouseholdSizeType!]
+}
+
 type ChangeUserPassword {
   errors: [GenericScalar!]
   ok: Boolean
@@ -900,6 +906,12 @@ type CreateFigureTag {
   errors: [GenericScalar!]
   ok: Boolean
   result: FigureTagType
+}
+
+type CreateHouseholdSize {
+  errors: [GenericScalar!]
+  ok: Boolean
+  result: CountryHouseholdSizeType
 }
 
 type CreateMonitoringExpertPortfolio {
@@ -1991,6 +2003,7 @@ input FigureExtractionBulkOperationFilterDataInputType {
   filterFigureHasExcerptIdu: Boolean
   filterFigureHasHousingDestruction: Boolean
   filterFigureEntry: String
+  householdSizeId: ID
   filterFigureIds: [ID!]
   filterFigureExcludeIds: [ID!]
 }
@@ -2031,6 +2044,7 @@ type FigureExtractionBulkOperationFilterDataType {
   filterFigureHasExcerptIdu: Boolean
   filterFigureHasHousingDestruction: Boolean
   filterFigureEntry: String
+  householdSizeId: ID
 }
 
 input FigureExtractionFilterDataInputType {
@@ -2067,6 +2081,7 @@ input FigureExtractionFilterDataInputType {
   filterFigureHasExcerptIdu: Boolean
   filterFigureHasHousingDestruction: Boolean
   filterFigureEntry: String
+  householdSizeId: ID
 }
 
 input FigureFilterDataInputType {
@@ -2710,11 +2725,23 @@ enum HULK_BULK_IMPORT_STATUS {
   SKIPPED
 }
 
+input HouseholdSizeCreateInputType {
+  country: ID!
+  year: Int!
+  size: Float!
+  dataSourceCategory: String!
+  source: String!
+  sourceLink: String
+  notes: String
+  referenceDate: Date
+}
+
 input HouseholdSizeFilterDataTypeInputType {
   search: String
   year: Float
   ahhsSource: String
   countries: [ID!]
+  status: HouseholdSizeStatusEnum
 }
 
 type HouseholdSizeListType {
@@ -2722,6 +2749,12 @@ type HouseholdSizeListType {
   totalCount: Int
   page: Int
   pageSize: Int
+}
+
+enum HouseholdSizeStatusEnum {
+  ALL
+  ACTIVE
+  ARCHIVED
 }
 
 input HulkBulkImportCreateInputType {
@@ -2949,6 +2982,8 @@ type Mutation {
   exportOrganizations(filters: OrganizationFilterDataInputType!): ExportOrganizations
   createSummary(data: SummaryCreateInputType!): CreateSummary
   createContextualAnalysis(data: ContextualAnalysisCreateInputType!): CreateContextualAnalysis
+  createHouseholdSize(data: HouseholdSizeCreateInputType!): CreateHouseholdSize
+  carryOverHouseholdSize(targetYear: Int!): CarryOverHouseholdSize
   exportCountries(filters: CountryFilterDataInputType!): ExportCountries
   exportMonitoringSubRegions(filters: MonitoringSubRegionFilterDataInputType!): ExportMonitoringSubRegions
   exportHouseholdSize(filters: HouseholdSizeFilterDataTypeInputType!): ExportHouseholdSize
@@ -3234,6 +3269,7 @@ enum PERMISSION_ENTITY {
   client
   figuretag
   hulkbulkimport
+  householdsize
 }
 
 enum PREVIEW_STATUS {
