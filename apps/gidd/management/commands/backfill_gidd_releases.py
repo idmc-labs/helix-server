@@ -154,6 +154,8 @@ class Command(BaseCommand):
                     "citation": spec.citation or None,
                     "is_visible_in_gidd": spec.is_visible_in_gidd,
                     "is_live": spec.is_live,
+                    # Every backfilled cycle was already generated and published.
+                    "status": GiddRelease.Status.PUBLISHED,
                 },
             )
 
