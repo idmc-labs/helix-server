@@ -2641,7 +2641,7 @@ input GiddReleaseCreateInputType {
   version: String!
   releaseDate: Date!
   notes: String!
-  citation: String
+  citation: String!
 }
 
 enum GiddReleaseEnvironmentsEnum {
@@ -2687,12 +2687,14 @@ type GiddReleaseType {
   version: String!
   releaseDate: Date!
   notes: String!
-  citation: String
+  citation: String!
   doi: String
   isLive: Boolean!
   isVisibleInGidd: Boolean!
   status: GiddReleaseStatusEnum
   statusDisplay: EnumDescription
+  canEditMetadata: Boolean!
+  canPublishData: Boolean!
 }
 
 input GiddReleaseUpdateInputType {

@@ -123,6 +123,8 @@ class TestGiddReleaseQueries(HelixGraphQLTestCase):
                 "doi",
                 "isLive",
                 "isVisibleInGidd",
+                "canEditMetadata",
+                "canPublishData",
                 "status",
                 "statusDisplay",
                 "createdAt",

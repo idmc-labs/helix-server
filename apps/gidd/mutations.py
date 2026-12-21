@@ -119,6 +119,7 @@ class UpdateGiddRelease(graphene.Mutation):
     @is_authenticated()
     @permission_checker(["gidd.manage_release_gidd"])
     def mutate(root, info, data):
+        # A plain save: publishing is a separate action (GiddUpdateData).
         with transaction.atomic():
             instance = GiddRelease.objects.select_for_update().filter(id=data["id"]).first()
             if instance is None:
@@ -126,9 +127,9 @@ class UpdateGiddRelease(graphene.Mutation):
                     errors=[dict(field="nonFieldErrors", messages=gettext("GIDD release does not exist."))],
                     ok=False,
                 )
-            if instance.is_edit_window_closed():
+            if not instance.can_edit_metadata():
                 return UpdateGiddRelease(
-                    errors=[dict(field="nonFieldErrors", messages=str(GiddRelease.EDIT_WINDOW_CLOSED_MESSAGE))],
+                    errors=[dict(field="nonFieldErrors", messages=str(GiddRelease.NOT_EDITABLE_MESSAGE))],
                     ok=False,
                 )
             serializer = GiddReleaseUpdateSerializer(

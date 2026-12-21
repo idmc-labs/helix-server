@@ -342,6 +342,16 @@ class GiddReleaseType(RelationBatchedDjangoObjectType):
 
     status = graphene.Field(GiddReleaseStatusEnum)
     status_display = EnumDescription(source="get_status_display")
+    can_edit_metadata = graphene.Boolean(required=True)
+    can_publish_data = graphene.Boolean(required=True)
+
+    @staticmethod
+    def resolve_can_edit_metadata(root, info, **kwargs):
+        return root.can_edit_metadata()
+
+    @staticmethod
+    def resolve_can_publish_data(root, info, **kwargs):
+        return root.can_publish_data()
 
 
 class GiddReleaseListType(CustomDjangoListObjectType):

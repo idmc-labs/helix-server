@@ -1,6 +1,7 @@
 import datetime
 import typing
 
+from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.utils import timezone
@@ -811,8 +812,6 @@ class GiddRelease(MetaInformationAbstractModel):
     )
     citation = UnbleachedTextField(
         verbose_name=_("Citation"),
-        blank=True,
-        null=True,
     )
     doi = models.CharField(
         verbose_name=_("DOI"),
@@ -835,10 +834,12 @@ class GiddRelease(MetaInformationAbstractModel):
         default=Status.DRAFT,
     )
 
-    EDIT_WINDOW = datetime.timedelta(days=7)
-    EDIT_WINDOW_CLOSED_MESSAGE = _(
-        "This release was first published more than 7 days ago and can no longer be changed. "
-        "Create a new release for new figures."
+    NOT_EDITABLE_MESSAGE = _("This release is published and no longer live: its metadata can no longer be edited.")
+    NOT_PUBLISHABLE_MESSAGE = _(
+        "This release is published and no longer live: its data can no longer be updated. New data needs a new release."
+    )
+    DATA_WINDOW_CLOSED_MESSAGE = _(
+        "The data window closed %(days)s day(s) after this release was first published. New data needs a new release."
     )
 
     def first_published_at(self) -> typing.Optional[datetime.datetime]:
@@ -854,7 +855,7 @@ class GiddRelease(MetaInformationAbstractModel):
         )
 
     def is_edit_window_closed(self, now: typing.Optional[datetime.datetime] = None) -> bool:
-        """True once EDIT_WINDOW has passed since the first successful run.
+        """True once GIDD_RELEASE_REPUBLISH_DAYS have passed since the first successful run. Decides data runs only.
 
         Failed runs never start the window and re-publishing does not extend it.
         Callers editing the release should hold a row lock (select_for_update) when checking.
@@ -862,7 +863,28 @@ class GiddRelease(MetaInformationAbstractModel):
         first_published_at = self.first_published_at()
         if first_published_at is None:
             return False
-        return (now or timezone.now()) > first_published_at + self.EDIT_WINDOW
+        return (now or timezone.now()) > first_published_at + datetime.timedelta(days=settings.GIDD_RELEASE_REPUBLISH_DAYS)
+
+    def can_edit_metadata(self) -> bool:
+        """Metadata is editable on any draft and on the LIVE release, at any time.
+
+        Only a published release that is no longer LIVE is refused. A plain save: never triggers a run.
+        """
+        return self.is_live or self.status == self.Status.DRAFT
+
+    def can_publish_data(self, now: typing.Optional[datetime.datetime] = None) -> bool:
+        """A run may publish any draft, or the LIVE release within GIDD_RELEASE_REPUBLISH_DAYS of its first publish.
+
+        A published release that is no longer LIVE never runs again.
+        """
+        if self.status == self.Status.DRAFT:
+            return True
+        return self.is_live and not self.is_edit_window_closed(now=now)
+
+    def publish_refused_message(self) -> str:
+        if self.is_live:
+            return str(self.DATA_WINDOW_CLOSED_MESSAGE) % {"days": settings.GIDD_RELEASE_REPUBLISH_DAYS}
+        return str(self.NOT_PUBLISHABLE_MESSAGE)
 
     class Meta:
         verbose_name = _("GIDD Release")

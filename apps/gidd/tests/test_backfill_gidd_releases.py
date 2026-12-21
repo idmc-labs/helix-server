@@ -60,7 +60,7 @@ class TestBackfillGiddReleases(HelixTestCase):
 
     def test_citation_is_set_only_on_2026_releases(self):
         self._backfill()
-        with_citation = set(GiddRelease.objects.filter(citation__isnull=False).values_list("version", flat=True))
+        with_citation = set(GiddRelease.objects.exclude(citation="").values_list("version", flat=True))
         self.assertEqual(with_citation, {"3.1", "4"})
         self.assertIn("IDMC (2026)", GiddRelease.objects.get(version="4").citation)
 

@@ -109,14 +109,25 @@ class TestGiddReleaseMutations(HelixGraphQLTestCase):
         self.assertResponseErrors(response)
         self.assertFalse(GiddRelease.objects.exists())
 
-    def test_a_new_release_starts_empty(self):
+    def test_create_requires_citation(self):
+        self.force_login(self.admin)
+        for citation in (None, ""):
+            with self.subTest(citation=citation):
+                response = self._create(citation=citation)
+                if "errors" not in response.json():
+                    self.assertFalse(response.json()["data"]["createGiddRelease"]["ok"])
+        data = {k: v for k, v in RELEASE_INPUT.items() if k != "citation"}
+        self.assertResponseErrors(self.query(CREATE_MUTATION, variables={"data": data}))
+        self.assertFalse(GiddRelease.objects.exists())
+
+    def test_a_new_release_does_not_inherit(self):
         """No copy-over: the changelog is assembled from every release, so nothing is inherited."""
         self._release(citation="Old citation")
         self.force_login(self.admin)
-        response = self._create(citation=None)
+        response = self._create()
         self.assertResponseNoErrors(response)
         content = response.json()["data"]["createGiddRelease"]
-        self.assertIsNone(content["result"]["citation"])
+        self.assertEqual(content["result"]["citation"], RELEASE_INPUT["citation"])
 
     # --- update -----------------------------------------------------------------------------
 

@@ -151,7 +151,7 @@ class Command(BaseCommand):
                     "name": spec.name,
                     "release_date": spec.release_date,
                     "notes": spec.notes,
-                    "citation": spec.citation or None,
+                    "citation": spec.citation,
                     "is_visible_in_gidd": spec.is_visible_in_gidd,
                     "is_live": spec.is_live,
                     # Every backfilled cycle was already generated and published.

@@ -835,8 +835,8 @@ def _generate_gidd_data(log_id):
             release_id = StatusLog.objects.values_list("release_id", flat=True).get(id=log_id)
             if release_id is not None:
                 release = GiddRelease.objects.select_for_update().get(id=release_id)
-                if release.is_edit_window_closed():
-                    raise GiddRunRefused(str(GiddRelease.EDIT_WINDOW_CLOSED_MESSAGE))
+                if not release.can_publish_data():
+                    raise GiddRunRefused(release.publish_refused_message())
             # DELETE
             # -- Delete all the public figure analysis objects
             PublicFigureAnalysis.objects.all().delete()
@@ -886,8 +886,8 @@ def start_gidd_update_run(release_id, user, run_async=True) -> StatusLog:
         if release is None:
             raise GiddRunRefused(gettext("GIDD release does not exist."))
 
-        if release.is_edit_window_closed():
-            raise GiddRunRefused(str(GiddRelease.EDIT_WINDOW_CLOSED_MESSAGE))
+        if not release.can_publish_data():
+            raise GiddRunRefused(release.publish_refused_message())
 
         if StatusLog.has_active_run():
             raise GiddRunRefused(

@@ -108,6 +108,7 @@ env = environ.Env(
     # Exports
     EXCEL_EXPORT_CONCURRENT_DOWNLOAD_LIMIT=(int, 10),
     GIDD_EXPORT_CACHE_DISABLED=(bool, False),
+    GIDD_RELEASE_REPUBLISH_DAYS=(int, 7),
     GIDD_REST_MAX_PAGE_SIZE=(int, GIDD_MAX_PAGE_SIZE),
     GOOGLE_ANALYTICS_ID=(str, None),
 )
@@ -116,6 +117,8 @@ ENABLE_DANGER_MODE = env("ENABLE_DANGER_MODE")
 
 # GIDD
 GIDD_EXPORT_CACHE_DISABLED = env("GIDD_EXPORT_CACHE_DISABLED")
+# Days after its first successful run during which the live release may be published again.
+GIDD_RELEASE_REPUBLISH_DAYS = env("GIDD_RELEASE_REPUBLISH_DAYS")
 
 # Attachment Size Limits
 DJANGO_MAX_UPLOAD_SIZE = 20971520  # Size defined in bytes (20 MB)
