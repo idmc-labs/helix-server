@@ -2414,6 +2414,7 @@ type GenericNotificationType {
   figure: FigureType
   entry: EntryType
   reviewComment: UnifiedReviewCommentType
+  statusLog: GiddStatusLogType
   text: String
   createdAt: DateTime!
   typeDisplay: EnumDescription
@@ -3090,6 +3091,7 @@ enum NotificationTypeEnum {
   EVENT_APPROVED
   EVENT_INCLUDE_TRIANGULATION_CHANGED
   REVIEW_COMMENT_CREATED
+  GIDD_DATA_UPDATE
 }
 
 enum ORGANIZATION_CATEGORY {

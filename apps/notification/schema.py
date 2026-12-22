@@ -27,6 +27,7 @@ class GenericNotificationType(RelationBatchedDjangoObjectType):
             "figure",
             "entry",
             "review_comment",
+            "status_log",
             "is_read",
             "text",
             "created_at",

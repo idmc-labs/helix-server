@@ -32,6 +32,8 @@ class Notification(models.Model):
 
         REVIEW_COMMENT_CREATED = 201
 
+        GIDD_DATA_UPDATE = 301
+
         __labels__ = {
             FIGURE_RE_REQUESTED_REVIEW: _("Figure re-requested review"),
             FIGURE_CREATED_IN_APPROVED_EVENT: _("Figure created in approved event"),
@@ -49,6 +51,7 @@ class Notification(models.Model):
             EVENT_APPROVED: _("Event approved"),
             EVENT_INCLUDE_TRIANGULATION_CHANGED: _("Event include triangulation changed"),
             REVIEW_COMMENT_CREATED: _("Comment created"),
+            GIDD_DATA_UPDATE: _("GIDD data update"),
         }
 
     type = enum.EnumField(enum=Type, verbose_name=_("Notification Type"))
@@ -99,6 +102,14 @@ class Notification(models.Model):
         blank=True,
         null=True,
     )
+    status_log = models.ForeignKey(
+        "gidd.StatusLog",
+        verbose_name=_("GIDD status log"),
+        related_name="notifications",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+    )
     text = models.CharField(
         verbose_name=_("Raw text"),
         max_length=256,
@@ -127,6 +138,7 @@ class Notification(models.Model):
         entry=None,
         text=None,
         review_comment=None,
+        status_log=None,
     ):
         recipient_set = set(recipients)
         # FIXME: do we need to just pass actor_id?
@@ -148,6 +160,7 @@ class Notification(models.Model):
                     entry=entry,
                     text=text,
                     review_comment=review_comment,
+                    status_log=status_log,
                 )
                 for recipient_id in recipient_list
             ]
