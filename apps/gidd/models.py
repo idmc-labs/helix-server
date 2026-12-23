@@ -833,6 +833,11 @@ class GiddRelease(MetaInformationAbstractModel):
         enum=Status,
         default=Status.DRAFT,
     )
+    revision_note = UnbleachedTextField(
+        verbose_name=_("Revision note"),
+        blank=True,
+        null=True,
+    )  # NOTE: Optional paragraph introducing the revised-figures table.
 
     NOT_EDITABLE_MESSAGE = _("This release is published and no longer live: its metadata can no longer be edited.")
     NOT_PUBLISHABLE_MESSAGE = _(
@@ -886,6 +891,19 @@ class GiddRelease(MetaInformationAbstractModel):
             return str(self.DATA_WINDOW_CLOSED_MESSAGE) % {"days": settings.GIDD_RELEASE_REPUBLISH_DAYS}
         return str(self.NOT_PUBLISHABLE_MESSAGE)
 
+    def can_edit_revisions(self) -> bool:
+        """Revision rows and the revision note follow the metadata rule (can_edit_metadata), not the data window.
+
+        Callers should hold a row lock on the release (select_for_update) when checking.
+        """
+        return self.can_edit_metadata()
+
+    def record_revision_edit(self, user):
+        """Record who changed the revision table. Call inside the transaction that made the edit."""
+        self.last_modified_by = user
+        self.save(update_fields=["last_modified_by", "modified_at"])
+        # TODO(A10.2.4): advance the export metadata revision here, in the same transaction.
+
     class Meta:
         verbose_name = _("GIDD Release")
         verbose_name_plural = _("GIDD Releases")
@@ -900,3 +918,40 @@ class GiddRelease(MetaInformationAbstractModel):
 
     def __str__(self):
         return f"{self.name} - {self.version}"
+
+
+class GiddReleaseRevision(models.Model):
+    """One figure (country-year-cause-category) that a release revised."""
+
+    release = models.ForeignKey(
+        GiddRelease,
+        verbose_name=_("Release"),
+        related_name="revisions",
+        on_delete=models.CASCADE,
+    )
+    country = models.ForeignKey(
+        "country.Country",
+        verbose_name=_("Country"),
+        related_name="+",
+        on_delete=models.PROTECT,
+    )
+    year = models.IntegerField(verbose_name=_("Year"))
+    cause = enum.EnumField(enum=Crisis.CRISIS_TYPE, verbose_name=_("Figure Cause"))
+    category = enum.EnumField(enum=Figure.FIGURE_CATEGORY_TYPES, verbose_name=_("Figure Category"))
+
+    # Typing
+    release_id: int
+    country_id: int
+
+    class Meta:
+        verbose_name = _("GIDD Release Revision")
+        verbose_name_plural = _("GIDD Release Revisions")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["release", "country", "year", "cause", "category"],
+                name="gidd_release_revision_unique_figure",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.release_id} - {self.country_id} - {self.year}"
