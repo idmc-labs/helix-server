@@ -2673,6 +2673,25 @@ type GiddReleaseMetadataType {
   preReleaseYear: Int!
 }
 
+input GiddReleaseRevisionInputType {
+  uuid: String!
+  iso3: String!
+  year: Int!
+  cause: CRISIS_TYPE!
+  category: FIGURE_CATEGORY_TYPES!
+}
+
+type GiddReleaseRevisionType {
+  id: ID!
+  release: GiddReleaseType!
+  country: CountryType!
+  year: Int!
+  cause: CRISIS_TYPE!
+  category: FIGURE_CATEGORY_TYPES!
+  causeDisplay: EnumDescription
+  categoryDisplay: EnumDescription
+}
+
 enum GiddReleaseStatusEnum {
   DRAFT
   PUBLISHED
@@ -2693,9 +2712,12 @@ type GiddReleaseType {
   isLive: Boolean!
   isVisibleInGidd: Boolean!
   status: GiddReleaseStatusEnum
+  revisionNote: String
   statusDisplay: EnumDescription
   canEditMetadata: Boolean!
   canPublishData: Boolean!
+  canEditRevisions: Boolean!
+  revisions: [GiddReleaseRevisionType!]!
 }
 
 input GiddReleaseUpdateInputType {
@@ -2705,6 +2727,7 @@ input GiddReleaseUpdateInputType {
   releaseDate: Date
   notes: String
   citation: String
+  revisionNote: String
 }
 
 input GiddStatusLogFilterDataInputType {
@@ -2949,6 +2972,7 @@ type Mutation {
   giddUpdateReleaseMetaData(data: ReleaseMetadataInputType!): GiddUpdateReleaseMetaData
   createGiddRelease(data: GiddReleaseCreateInputType!): CreateGiddRelease
   updateGiddRelease(data: GiddReleaseUpdateInputType!): UpdateGiddRelease
+  saveGiddReleaseRevisions(items: [GiddReleaseRevisionInputType!]!, releaseId: ID!): SaveGiddReleaseRevisions
   exportGiddUpdatedDisplacements(filters: UpdatedDisplacementExportFilterDataInputType!): ExportGiddUpdatedDisplacements
   toggleNotificationRead(id: ID!): ToggleNotificationRead
   createContextualUpdate(data: ContextualUpdateCreateInputType!): CreateContextualUpdate
@@ -3981,6 +4005,13 @@ enum SOURCES_RELIABILITY {
   LOW_TO_HIGH
   LOW_TO_MEDIUM
   MEDIUM_TO_HIGH
+}
+
+type SaveGiddReleaseRevisions {
+  errors: [GenericScalar]
+  result: [GiddReleaseRevisionType!]
+  deletedResult: [GiddReleaseRevisionType!]
+  ok: Boolean
 }
 
 type SetAssigneeToEvent {
