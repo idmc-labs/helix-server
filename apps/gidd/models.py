@@ -902,7 +902,6 @@ class GiddRelease(MetaInformationAbstractModel):
         """Record who changed the revision table. Call inside the transaction that made the edit."""
         self.last_modified_by = user
         self.save(update_fields=["last_modified_by", "modified_at"])
-        # TODO(A10.2.4): advance the export metadata revision here, in the same transaction.
 
     class Meta:
         verbose_name = _("GIDD Release")

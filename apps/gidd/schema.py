@@ -358,8 +358,7 @@ class GiddReleaseType(RelationBatchedDjangoObjectType):
     can_edit_metadata = graphene.Boolean(required=True)
     can_publish_data = graphene.Boolean(required=True)
     can_edit_revisions = graphene.Boolean(required=True)
-    # Every revision row of this release (A10.1.4): no row limit, no pagination, no filters.
-    # How a reviewer checks a round before the release goes out.
+    # Every revision row of this release no pagination, no filters.
     revisions = graphene.List(graphene.NonNull(GiddReleaseRevisionType), required=True)
 
     @staticmethod
