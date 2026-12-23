@@ -87,9 +87,16 @@ There are custom management commands available to facilitate specific tasks.
 
 ### Force Update GIDD Data
 ```bash
-./manage.py force_update_gidd_data
+./manage.py force_update_gidd_data --release-id <id>
 ```
-> NOTE: This command forces an update of GIDD data. It's important to note that this command is intended for local development purposes only, so it should be used with caution.
+> NOTE: This command publishes GIDD data for the given release, synchronously. It is refused in the same cases as the `giddUpdateData` mutation: the release does not exist, it is no longer live, its publish window (`GIDD_RELEASE_REPUBLISH_DAYS`, default 7 days) has closed, or another run is in progress.
+
+### Show or hide a GIDD release
+```bash
+./manage.py set_gidd_release_visibility --release-id <id> --visible --client-id <client-id>
+./manage.py set_gidd_release_visibility --release-id <id> --hidden --client-id <client-id>
+```
+> NOTE: For developers only. Sets `is_visible_in_gidd` on any release, then clears the whole GIDD export cache and warms it again. Use `./manage.py gidd_helper clients` to list the active client ids.
 
 ### Testing in development machine
 Feel free to test in your style. Here, the ```test-docker-compose.yml``` doesn't persist data from test.

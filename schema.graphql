@@ -2641,8 +2641,7 @@ input GiddReleaseCreateInputType {
   version: String!
   releaseDate: Date!
   notes: String!
-  citation: String
-  isVisibleInGidd: Boolean
+  citation: String!
 }
 
 enum GiddReleaseEnvironmentsEnum {
@@ -2653,6 +2652,9 @@ enum GiddReleaseEnvironmentsEnum {
 input GiddReleaseFilterDataInputType {
   search: String
   isLive: Boolean
+  status: [String!]
+  createdBy: [ID!]
+  releaseDate: Date
   releaseDateAfter: Date
   releaseDateBefore: Date
 }
@@ -2670,6 +2672,11 @@ type GiddReleaseMetadataType {
   preReleaseYear: Int!
 }
 
+enum GiddReleaseStatusEnum {
+  DRAFT
+  PUBLISHED
+}
+
 type GiddReleaseType {
   id: ID!
   createdAt: DateTime!
@@ -2680,10 +2687,14 @@ type GiddReleaseType {
   version: String!
   releaseDate: Date!
   notes: String!
-  citation: String
+  citation: String!
   doi: String
   isLive: Boolean!
   isVisibleInGidd: Boolean!
+  status: GiddReleaseStatusEnum
+  statusDisplay: EnumDescription
+  canEditMetadata: Boolean!
+  canPublishData: Boolean!
 }
 
 input GiddReleaseUpdateInputType {
@@ -2693,12 +2704,13 @@ input GiddReleaseUpdateInputType {
   releaseDate: Date
   notes: String
   citation: String
-  isVisibleInGidd: Boolean
 }
 
 input GiddStatusLogFilterDataInputType {
   status: [String!]
   releases: [ID!]
+  triggeredBy: [ID!]
+  triggeredAt: Date
 }
 
 type GiddStatusLogListType {

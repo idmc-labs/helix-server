@@ -137,6 +137,7 @@ class Command(BaseCommand):
         table.add_column("Time", justify="right")
         table.add_column("Detail")
 
+        failed = []
         for key in keys:
             view, url = VIEW_MAP[key]
             self.console.print(f"[dim]Warming[/dim] [cyan]{key.value}[/cyan]...")
@@ -145,13 +146,21 @@ class Command(BaseCommand):
                 request = factory.get(url, query_params)
                 response = view(request)
                 elapsed = time.time() - start
-                table.add_row(key.value, "[green]OK[/green]", f"{elapsed:.1f}s", f"-> {response.status_code}")
+                # The views answer an error with a response instead of raising.
+                ok = response.status_code < 400
+                if not ok:
+                    failed.append(key.value)
+                status = "[green]OK[/green]" if ok else "[red]FAIL[/red]"
+                table.add_row(key.value, status, f"{elapsed:.1f}s", f"-> {response.status_code}")
             except Exception as e:
                 elapsed = time.time() - start
+                failed.append(key.value)
                 table.add_row(key.value, "[red]FAIL[/red]", f"{elapsed:.1f}s", str(e))
                 logger.exception(f"Failed to warm cache for {key.value}")
 
         self.console.print(table)
+        if failed:
+            raise CommandError(f"Failed to warm: {', '.join(failed)}")
 
     def _handle_clear(self, options):
         key_value = options["key"]
@@ -193,6 +202,8 @@ class Command(BaseCommand):
             except Exception as e:
                 self.err_console.print(f"[red]Failed to delete {p}:[/red] {e}")
         self.console.print(f"[green]Deleted {deleted}/{len(paths)} path(s).[/green]")
+        if deleted < len(paths):
+            raise CommandError(f"Failed to delete {len(paths) - deleted} cached path(s).")
 
     def _collect_paths(self, date_segment, key_value):
         base = GiddExportCache.FILE_DESTINATION_PREFIX

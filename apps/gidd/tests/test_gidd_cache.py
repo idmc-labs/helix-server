@@ -1,7 +1,7 @@
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -139,7 +139,8 @@ class TestGiddHelperWarmup(GiddCacheTestMixin, HelixTestCase):
         mock_view_map.__getitem__ = lambda self, key: (mock_view, "/api/fake/")
 
         out = StringIO()
-        call_command("gidd_helper", "warmup", "--client-id", self.CLIENT_CODE, "--key", "disaster-export", stdout=out)
+        with self.assertRaisesMessage(CommandError, "Failed to warm: disaster-export"):
+            call_command("gidd_helper", "warmup", "--client-id", self.CLIENT_CODE, "--key", "disaster-export", stdout=out)
         self.assertIn("FAIL", out.getvalue())
         self.assertIn("boom", out.getvalue())
 

@@ -21,7 +21,7 @@ from utils.graphene.pagination import PageGraphqlPaginationWithoutCount, get_pag
 from utils.graphene.relation_loaders import RelationBatchedDjangoObjectType
 from utils.graphene.types import CustomDjangoListObjectType
 
-from .enums import GiddStatusLogEnum
+from .enums import GiddReleaseStatusEnum, GiddStatusLogEnum
 from .filters import (
     ConflictStatisticsFilter,
     DisasterStatisticsFilter,
@@ -333,11 +333,25 @@ class GiddReleaseType(RelationBatchedDjangoObjectType):
             "doi",
             "is_live",
             "is_visible_in_gidd",
+            "status",
             "created_at",
             "created_by",
             "modified_at",
             "last_modified_by",
         )
+
+    status = graphene.Field(GiddReleaseStatusEnum)
+    status_display = EnumDescription(source="get_status_display")
+    can_edit_metadata = graphene.Boolean(required=True)
+    can_publish_data = graphene.Boolean(required=True)
+
+    @staticmethod
+    def resolve_can_edit_metadata(root, info, **kwargs):
+        return root.can_edit_metadata()
+
+    @staticmethod
+    def resolve_can_publish_data(root, info, **kwargs):
+        return root.can_publish_data()
 
 
 class GiddReleaseListType(CustomDjangoListObjectType):
