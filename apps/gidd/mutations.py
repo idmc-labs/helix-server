@@ -6,13 +6,15 @@ from django.utils.translation import gettext
 from apps.contrib.models import ExcelDownload
 from apps.contrib.mutations import ExportBaseMutation
 from utils.error_types import CustomErrorType, mutation_is_not_valid
-from utils.mutation import generate_input_type_for_serializer
+from utils.mutation import BulkUpdateMutation, generate_input_type_for_serializer
 from utils.permissions import PERMISSION_DENIED_MESSAGE, is_authenticated, permission_checker
 
 from .filters import UpdatedDisplacementExportFilterDataInputType
-from .models import GiddRelease
-from .schema import GiddReleaseMetadataType, GiddReleaseType, GiddStatusLogType
+from .models import GiddRelease, GiddReleaseRevision
+from .schema import GiddReleaseMetadataType, GiddReleaseRevisionType, GiddReleaseType, GiddStatusLogType
 from .serializers import (
+    GiddReleaseRevisionSerializer,
+    GiddReleaseRevisionsSaveSerializer,
     GiddReleaseSerializer,
     GiddReleaseUpdateSerializer,
     ReleaseMetadataSerializer,
@@ -144,6 +146,53 @@ class UpdateGiddRelease(graphene.Mutation):
         return UpdateGiddRelease(result=instance, errors=None, ok=True)
 
 
+GiddReleaseRevisionInputType = generate_input_type_for_serializer(
+    "GiddReleaseRevisionInputType",
+    GiddReleaseRevisionSerializer,
+)
+
+
+class SaveGiddReleaseRevisions(BulkUpdateMutation):
+    """A release's whole revision table (add, edit and delete in one save).
+
+    Unlike BulkUpdateMutation.mutate (row by row, partial success), every row is validated first and
+    nothing is written unless all pass; then the release's rows are replaced (delete all, bulk create).
+    """
+
+    class Arguments:
+        release_id = graphene.ID(required=True)
+        items = graphene.List(graphene.NonNull(GiddReleaseRevisionInputType), required=True)
+
+    model = GiddReleaseRevision
+    serializer_class = GiddReleaseRevisionsSaveSerializer
+    permissions = ["gidd.manage_release_gidd"]
+
+    ok = graphene.Boolean()
+    result = graphene.List(graphene.NonNull(GiddReleaseRevisionType))
+    # The rows the save replaced (ids kept, so a client can drop them).
+    deleted_result = graphene.List(graphene.NonNull(GiddReleaseRevisionType))
+
+    @staticmethod
+    def get_queryset():
+        return GiddReleaseRevision.objects.all()
+
+    @classmethod
+    def mutate(cls, _, info, release_id, items):
+        if not info.context.user.has_perms(cls.permissions):
+            raise PermissionDenied(gettext(PERMISSION_DENIED_MESSAGE))
+        with transaction.atomic():
+            serializer = cls.serializer_class(
+                data={"release": release_id, "revisions": items},
+                context={"request": info.context.request},
+            )
+            if errors := mutation_is_not_valid(serializer):
+                return cls(errors=errors, ok=False)
+            deleted = list(serializer.validated_data["release"].revisions.order_by("pk"))
+            revisions = serializer.save()
+        # TODO(A10.2.4): LIVE release only: clear + warm the GIDD export cache in the background.
+        return cls(result=revisions, deleted_result=deleted, errors=None, ok=True)
+
+
 class ExportGiddUpdatedDisplacements(ExportBaseMutation):
     """The numbers a release would publish, as a spreadsheet in the requester's downloads."""
 
@@ -164,4 +213,5 @@ class Mutation(object):
     gidd_update_release_meta_data = GiddUpdateReleaseMetaData.Field()
     create_gidd_release = CreateGiddRelease.Field()
     update_gidd_release = UpdateGiddRelease.Field()
+    save_gidd_release_revisions = SaveGiddReleaseRevisions.Field()
     export_gidd_updated_displacements = ExportGiddUpdatedDisplacements.Field()
