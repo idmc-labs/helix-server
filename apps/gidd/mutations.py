@@ -153,18 +153,14 @@ GiddReleaseRevisionInputType = generate_input_type_for_serializer(
 
 
 class SaveGiddReleaseRevisions(BulkUpdateMutation):
-    """A release's whole revision table (add, edit and delete in one save).
+    """A release's whole revision table (add, edit and delete in one save)."""
 
-    Unlike BulkUpdateMutation.mutate (row by row, partial success), every row is validated first and
-    nothing is written unless all pass; then the release's rows are replaced (delete all, bulk create).
-    """
-
-    class Arguments:
+    class Arguments(BulkUpdateMutation.Arguments):
         release_id = graphene.ID(required=True)
         items = graphene.List(graphene.NonNull(GiddReleaseRevisionInputType), required=True)
 
     model = GiddReleaseRevision
-    serializer_class = GiddReleaseRevisionsSaveSerializer
+    serializer_class = GiddReleaseRevisionsSaveSerializer  # type: ignore[assignment]
     permissions = ["gidd.manage_release_gidd"]
 
     ok = graphene.Boolean()
@@ -189,7 +185,6 @@ class SaveGiddReleaseRevisions(BulkUpdateMutation):
                 return cls(errors=errors, ok=False)
             deleted = list(serializer.validated_data["release"].revisions.order_by("pk"))
             revisions = serializer.save()
-        # TODO(A10.2.4): LIVE release only: clear + warm the GIDD export cache in the background.
         return cls(result=revisions, deleted_result=deleted, errors=None, ok=True)
 
 

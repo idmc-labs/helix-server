@@ -478,7 +478,6 @@ class GiddReleaseRevisionsSaveSerializer(serializers.Serializer):
         return release
 
     def validate_revisions(self, revisions):
-        # Unique on (release, country, year, cause, category): the release is fixed and its old
         # rows are deleted before the create, so only repeats within the list can clash.
         keys = [(r["country"].id, r["year"], r["cause"], r["category"]) for r in revisions]
         counts = {}
