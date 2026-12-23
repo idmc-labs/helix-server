@@ -676,6 +676,118 @@ class Summary(MetaInformationArchiveAbstractModel, models.Model):
     summary = models.TextField(verbose_name=_("Summary"), blank=False)
 
 
+class SaddPopulation(ArchiveAbstractModel, MetaInformationAbstractModel):
+    class Sex(enum.Enum):
+        BOTH = 0
+        FEMALE = 1
+        MALE = 2
+
+        __labels__ = {
+            BOTH: _("Both"),
+            FEMALE: _("Female"),
+            MALE: _("Male"),
+        }
+
+    ORDERING_ALLOWLIST = frozenset(
+        {
+            "country",
+            "year",
+            "sex",
+            "id",
+            "zero_to_four",
+            "five_to_eleven",
+            "twelve_to_seventeen",
+            "eighteen_to_fiftynine",
+            "sixty_plus",
+        }
+    )
+
+    country = models.ForeignKey(
+        "Country",
+        verbose_name=_("Country"),
+        related_name="sadd_populations",
+        on_delete=models.PROTECT,
+    )
+    year = models.IntegerField(verbose_name=_("Year"))
+    sex = enum.EnumField(Sex, verbose_name=_("Sex"))
+    is_active = models.BooleanField(verbose_name=_("Is active?"), default=True)
+
+    zero_to_four = models.IntegerField(verbose_name=_("0-4"))
+    five_to_eleven = models.IntegerField(verbose_name=_("5-11"))
+    twelve_to_seventeen = models.IntegerField(verbose_name=_("12-17"))
+    eighteen_to_fiftynine = models.IntegerField(verbose_name=_("18-59"))
+    sixty_plus = models.IntegerField(verbose_name=_("60+"))
+
+    class Meta:
+        permissions = (("upload_sadd_population", "Can upload SADD population data"),)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("country", "year", "sex"),
+                condition=models.Q(is_active=True),
+                name="unique_active_sadd_population",
+            )
+        ]
+
+    AGE_BAND_FIELDS = (
+        "zero_to_four",
+        "five_to_eleven",
+        "twelve_to_seventeen",
+        "eighteen_to_fiftynine",
+        "sixty_plus",
+    )
+
+    def __str__(self):
+        return f"PK:{self.pk}-Country:{self.country_id}-Year:{self.year}-Sex:{self.sex}"
+
+    @property
+    def total(self):
+        """Sum of all age bands. Age-band columns are non-null, so this is always an int."""
+        return sum(getattr(self, field) for field in self.AGE_BAND_FIELDS)
+
+    @classmethod
+    def get_excel_sheets_data(cls, user_id, filters):
+        from apps.country.filters import SaddPopulationFilter
+
+        class DummyRequest:
+            def __init__(self, user):
+                self.user = user
+
+        qs = SaddPopulationFilter(
+            data=filters,
+            request=DummyRequest(user=User.objects.get(id=user_id)),
+        ).qs
+
+        headers = OrderedDict(
+            country__iso3="ISO3",
+            country__region__name="Region Name",
+            country__idmc_short_name="Country",
+            year="Year",
+            sex="Sex",
+            is_active="Is active",
+            zero_to_four="0-4",
+            five_to_eleven="5-11",
+            twelve_to_seventeen="12-17",
+            eighteen_to_fiftynine="18-59",
+            sixty_plus="60+",
+        )
+        values = qs.order_by("country__idmc_short_name", "year", "sex").values(*headers.keys())
+
+        def transformer(datum):
+            sex = SaddPopulation.Sex.get(datum.get("sex"))
+
+            return {
+                **datum,
+                "sex": getattr(sex, "label", None),
+            }
+
+        return {
+            "headers": headers,
+            "data": values,
+            "formulae": None,
+            "transformer": transformer,
+        }
+
+
 class HouseholdSize(ArchiveAbstractModel, MetaInformationAbstractModel):
     # householdSizeList
     ORDERING_ALLOWLIST = frozenset(
