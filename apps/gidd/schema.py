@@ -36,6 +36,7 @@ from .models import (
     GiddDisplacement,
     GiddEventDisplacement,
     GiddRelease,
+    GiddReleaseRevision,
     PublicFigureAnalysis,
     ReleaseMetadata,
     StatusLog,
@@ -320,6 +321,17 @@ class GiddReleaseMetadataType(RelationBatchedDjangoObjectType):
         )
 
 
+class GiddReleaseRevisionType(RelationBatchedDjangoObjectType):
+    class Meta:
+        model = GiddReleaseRevision
+        fields = ("id", "release", "country", "year", "cause", "category")
+
+    cause = graphene.Field(CrisisTypeGrapheneEnum, required=True)
+    cause_display = EnumDescription(source="get_cause_display")
+    category = graphene.Field(FigureCategoryTypeEnum, required=True)
+    category_display = EnumDescription(source="get_category_display")
+
+
 class GiddReleaseType(RelationBatchedDjangoObjectType):
     class Meta:
         model = GiddRelease
@@ -334,6 +346,7 @@ class GiddReleaseType(RelationBatchedDjangoObjectType):
             "is_live",
             "is_visible_in_gidd",
             "status",
+            "revision_note",
             "created_at",
             "created_by",
             "modified_at",
@@ -344,6 +357,10 @@ class GiddReleaseType(RelationBatchedDjangoObjectType):
     status_display = EnumDescription(source="get_status_display")
     can_edit_metadata = graphene.Boolean(required=True)
     can_publish_data = graphene.Boolean(required=True)
+    can_edit_revisions = graphene.Boolean(required=True)
+    # Every revision row of this release (A10.1.4): no row limit, no pagination, no filters.
+    # How a reviewer checks a round before the release goes out.
+    revisions = graphene.List(graphene.NonNull(GiddReleaseRevisionType), required=True)
 
     @staticmethod
     def resolve_can_edit_metadata(root, info, **kwargs):
@@ -352,6 +369,14 @@ class GiddReleaseType(RelationBatchedDjangoObjectType):
     @staticmethod
     def resolve_can_publish_data(root, info, **kwargs):
         return root.can_publish_data()
+
+    @staticmethod
+    def resolve_can_edit_revisions(root, info, **kwargs):
+        return root.can_edit_revisions()
+
+    @staticmethod
+    def resolve_revisions(root, info, **kwargs):
+        return root.revisions.order_by("country__idmc_short_name", "year", "cause", "category", "id")
 
 
 class GiddReleaseListType(CustomDjangoListObjectType):

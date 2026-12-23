@@ -2673,6 +2673,17 @@ type GiddReleaseMetadataType {
   preReleaseYear: Int!
 }
 
+type GiddReleaseRevisionType {
+  id: ID!
+  release: GiddReleaseType!
+  country: CountryType!
+  year: Int!
+  cause: CRISIS_TYPE!
+  category: FIGURE_CATEGORY_TYPES!
+  causeDisplay: EnumDescription
+  categoryDisplay: EnumDescription
+}
+
 enum GiddReleaseStatusEnum {
   DRAFT
   PUBLISHED
@@ -2693,9 +2704,12 @@ type GiddReleaseType {
   isLive: Boolean!
   isVisibleInGidd: Boolean!
   status: GiddReleaseStatusEnum
+  revisionNote: String
   statusDisplay: EnumDescription
   canEditMetadata: Boolean!
   canPublishData: Boolean!
+  canEditRevisions: Boolean!
+  revisions: [GiddReleaseRevisionType!]!
 }
 
 input GiddReleaseUpdateInputType {
