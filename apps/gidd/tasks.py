@@ -24,6 +24,7 @@ from apps.common.utils import EXTERNAL_TUPLE_SEPARATOR
 from apps.country.models import Country
 from apps.entry.models import Figure
 from apps.event.models import Event, EventCode
+from apps.notification.models import Notification
 from apps.report.models import Report
 from helix.celery import app as celery_app
 from utils.common import redis_lock, round_and_remove_zero
@@ -895,6 +896,13 @@ def start_gidd_update_run(release_id, user, run_async=True) -> StatusLog:
             )
 
         log = StatusLog.objects.create(triggered_by=user, release=release)
+        # One notification per run
+        Notification.send_safe_multiple_notifications(
+            recipients=[user.id],
+            actor=None,
+            type=Notification.Type.GIDD_DATA_UPDATE,
+            status_log=log,
+        )
 
         run = update_gidd_data.delay if run_async else update_gidd_data
         transaction.on_commit(lambda: run(log_id=log.id))
