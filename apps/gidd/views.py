@@ -39,6 +39,7 @@ from .models import (
     GiddDisplacement,
     GiddEventDisplacement,
     GiddFigure,
+    GiddRelease,
     IdpsSaddEstimate,
     PublicFigureAnalysis,
     StatusLog,
@@ -414,13 +415,12 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                 title="Global Internal Displacement Database (GIDD) - Disasters",
                 filename="IDMC_GIDD_Disasters_Internal_Displacement_Data",
                 extracted_on=datetime.now().strftime("%B %d, %Y"),
-                last_update=StatusLog.last_release_date(),
+                release=GiddRelease.get_live(),
                 description=readme_blocks.description_rows(),
                 # This workbook holds disaster flows alone, so it neither defines conflict
                 # displacement nor claims the conflict coverage the other exports do.
                 definitions=readme_blocks.definition_rows(covers_conflict=False),
                 coverage=readme_blocks.COVERAGE_DISASTERS_ONLY,
-                citation=readme_blocks.citation_row(readme_blocks.DATABASE_NAME_DISASTERS),
             ),
             *readme_blocks.data_description_block("1_Disaster_Displacement_data"),
         ]
@@ -709,10 +709,10 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
                 title="Global Internal Displacement Database (GIDD)",
                 filename="IDMC_Internal_Displacement_Conflict-Violence_Disasters",
                 extracted_on=datetime.now().strftime("%B %d, %Y"),
-                last_update=StatusLog.last_release_date(),
+                release=GiddRelease.get_live(),
+                show_version=True,
                 # README version 4 revised the shared prose for this export alone: it reports
                 # through 2024, states the year-end IDPs rule, and documents the API.
-                version="4",
                 description=[[], [readme_blocks.DISPLACEMENT_DESCRIPTION]],
                 definitions=readme_blocks.DISPLACEMENT_DEFINITIONS,
                 coverage=readme_blocks.COVERAGE_ALL_CAUSES,
@@ -1111,7 +1111,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                     title="Disasters Global Internal Displacement Database (GIDD)",
                     filename=filename,
                     extracted_on=now,
-                    last_update=StatusLog.last_release_date(),
+                    release=GiddRelease.get_live(),
                     description=readme_blocks.description_rows(),
                     definitions=readme_blocks.definition_rows(),
                     coverage=readme_blocks.COVERAGE_ALL_CAUSES,
@@ -1291,7 +1291,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                 title="Disasters Global Internal Displacement Database (GIDD)",
                 filename=filename,
                 extracted_on=timezone.now().strftime("%B %d, %Y"),
-                last_update=StatusLog.last_release_date(),
+                release=GiddRelease.get_live(),
                 description=readme_blocks.description_rows(),
                 definitions=readme_blocks.definition_rows(),
                 coverage=readme_blocks.COVERAGE_ALL_CAUSES,

@@ -847,6 +847,10 @@ class GiddRelease(MetaInformationAbstractModel):
         "The data window closed %(days)s day(s) after this release was first published. New data needs a new release."
     )
 
+    @classmethod
+    def get_live(cls) -> typing.Optional["GiddRelease"]:
+        return cls.objects.filter(is_live=True).first()
+
     def first_published_at(self) -> typing.Optional[datetime.datetime]:
         """Completion time of the first successful run; None while the release is a draft."""
         return (

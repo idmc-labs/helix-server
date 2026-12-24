@@ -5,16 +5,34 @@ document drifted apart and how the disaster workbook came to describe a tab it d
 The assertions here are about the text the exports ship, not about the data underneath it.
 """
 
+import datetime
 import io
 import json
 import re
+from io import StringIO
 
 import openpyxl
+from django.core.management import call_command
 from django.test import TestCase
 
-from apps.gidd.models import GiddDisplacement, GiddFigure, IdpsSaddEstimate, PublicFigureAnalysis
+from apps.gidd.management.commands.backfill_gidd_releases import REVISIONS
+from apps.gidd.models import (
+    GiddDisplacement,
+    GiddFigure,
+    GiddRelease,
+    IdpsSaddEstimate,
+    PublicFigureAnalysis,
+    StatusLog,
+)
+from apps.gidd.readme_blocks import CITATION_INTRO
 from apps.gidd.readme_revisions import SEPTEMBER_2026_NOTE
 from apps.gidd.views import DisaggregationViewSet, DisasterViewSet, DisplacementDataViewSet
+from utils.factories import (
+    CountryFactory,
+    CountryRegionFactory,
+    MonitoringSubRegionFactory,
+    UserFactory,
+)
 
 # A README that names a sheet spells it exactly as the tab is spelled.
 SHEET_REFERENCE = re.compile(r"\b\d_[A-Za-z][A-Za-z0-9_]*")
@@ -61,13 +79,34 @@ def _revision_tables(lines):
     return tables
 
 
+def _create_revision_countries():
+    """A country for every ISO3 the published revision rounds name; the backfill needs them all."""
+    region = CountryRegionFactory.create()
+    sub_region = MonitoringSubRegionFactory.create()
+    for iso3 in sorted({row[0] for rows in REVISIONS.values() for row in rows}):
+        CountryFactory.create(iso3=iso3, idmc_short_name=iso3.title(), region=region, monitoring_sub_region=sub_region)
+
+
 class GiddReadmeTestCase(TestCase):
-    """Every GIDD README, built off empty querysets -- the prose does not depend on the rows."""
+    """Every GIDD README, built off empty querysets -- the prose does not depend on the rows.
+
+    The releases are the backfilled ones: what the READMEs published before they read the database.
+    """
 
     @classmethod
     def setUpTestData(cls):
-        cls.disaster, cls.disaster_sheets = _readme_lines(DisasterViewSet()._export(GiddDisplacement.objects.none()))
-        cls.displacement, cls.displacement_sheets = _readme_lines(
+        _create_revision_countries()
+        call_command("backfill_gidd_releases", stdout=StringIO())
+        cls._build_readmes(cls)
+
+    def build_readmes(self):
+        """Build them again after a change, for this test only: the class keeps the backfilled ones."""
+        self._build_readmes(self)
+
+    @staticmethod
+    def _build_readmes(target):
+        target.disaster, target.disaster_sheets = _readme_lines(DisasterViewSet()._export(GiddDisplacement.objects.none()))
+        target.displacement, target.displacement_sheets = _readme_lines(
             DisplacementDataViewSet()._export(
                 GiddDisplacement.objects.none(),
                 PublicFigureAnalysis.objects.none(),
@@ -75,7 +114,7 @@ class GiddReadmeTestCase(TestCase):
                 None,
             )
         )
-        cls.disaggregation, cls.disaggregation_sheets = _readme_lines(
+        target.disaggregation, target.disaggregation_sheets = _readme_lines(
             DisaggregationViewSet()._export_disaggregated_excel(
                 "probe.xlsx", GiddFigure.objects.none(), PublicFigureAnalysis.objects.none()
             )
@@ -83,7 +122,7 @@ class GiddReadmeTestCase(TestCase):
         payload = json.loads(
             b"".join(DisaggregationViewSet()._export_disaggregated_geojson("probe", GiddFigure.objects.none())).decode()
         )
-        cls.geojson = payload["readme"].split("\n")
+        target.geojson = payload["readme"].split("\n")
 
     def legacy_readmes(self):
         """The three exports publishing the unversioned document.
@@ -134,16 +173,6 @@ class TestSharedReadmeBlocks(GiddReadmeTestCase):
         self.assertEqual(coverage["disaggregation"], coverage["geojson"])
         # The disaster workbook claims no conflict coverage, so this one is legitimately its own.
         self.assertNotIn("conflict", coverage["disaster"])
-
-    def test_the_citation_names_the_database_each_export_actually_publishes(self):
-        citations = {
-            name: [line for line in lines if line.startswith("All derived work")][0]
-            for name, lines in self.legacy_readmes().items()
-        }
-        self.assertEqual(citations["disaggregation"], citations["geojson"])
-        self.assertIn("Global Internal Displacement Database - Disasters.", citations["disaster"])
-        # The two spellings differ in the database name alone, not in the sentence around it.
-        self.assertEqual(citations["disaster"].replace(" - Disasters.", "."), citations["disaggregation"])
 
     def test_the_revision_tables_are_one_set_across_the_exports_that_share_them(self):
         displacement = _revision_tables(self.displacement)
@@ -201,3 +230,39 @@ class TestIdpsNoteScope(GiddReadmeTestCase):
             [row for rows in _revision_tables(self.disaster).values() for row in rows if row[5] == "IDPs"],
             "the disaster workbook carries no IDPs metric, so it must list no IDPs revision",
         )
+
+
+class TestReadmeFromReleases(GiddReadmeTestCase):
+    """The header is read from the live release (A10.2.1)."""
+
+    def readmes(self):
+        return {**self.legacy_readmes(), "displacement": self.displacement}
+
+    @staticmethod
+    def _starting_with(lines, prefix):
+        return [line for line in lines if line.startswith(prefix)]
+
+    def test_the_header_describes_the_live_release_not_the_last_run(self):
+        log = StatusLog.objects.create(triggered_by=UserFactory.create(), status=StatusLog.Status.SUCCESS)
+        StatusLog.objects.filter(id=log.id).update(completed_at=datetime.datetime(2030, 1, 2, tzinfo=datetime.timezone.utc))
+        GiddRelease.objects.filter(is_live=True).update(
+            version="4.1", release_date=datetime.date(2026, 10, 5), citation="IDMC. My citation."
+        )
+        self.build_readmes()
+        for name, lines in self.readmes().items():
+            with self.subTest(name):
+                self.assertEqual(self._starting_with(lines, "LAST UPDATE:"), ["LAST UPDATE: October 05, 2026"])
+                self.assertEqual(self._starting_with(lines, "All derived work"), [f"{CITATION_INTRO} IDMC. My citation."])
+                # OD-42: only the displacement export publishes the version.
+                self.assertEqual(
+                    self._starting_with(lines, "README VERSION:"),
+                    ["README VERSION: 4.1"] if name == "displacement" else [],
+                )
+
+    def test_without_a_live_release_the_exports_still_build(self):
+        GiddRelease.objects.update(is_live=False)
+        self.build_readmes()
+        for name, lines in self.readmes().items():
+            with self.subTest(name):
+                self.assertIn("LAST UPDATE: NA", lines)
+                self.assertNotIn("CITATION:", lines)

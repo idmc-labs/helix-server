@@ -77,7 +77,10 @@ class TestBackfillGiddReleases(HelixTestCase):
         self._backfill()
         with_citation = set(GiddRelease.objects.exclude(citation="").values_list("version", flat=True))
         self.assertEqual(with_citation, {"3.1", "4"})
-        self.assertIn("IDMC (2026)", GiddRelease.objects.get(version="4").citation)
+        citation = GiddRelease.objects.get(version="4").citation
+        self.assertIn("IDMC (2026)", citation)
+        # The exports print the intro sentence themselves.
+        self.assertNotIn("All derived work", citation)
 
     def test_runs_are_grouped_by_cycle_retries_and_failures_included(self):
         cycle = [
