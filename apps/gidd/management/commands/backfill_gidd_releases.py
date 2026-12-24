@@ -40,7 +40,6 @@ CITATION_2026 = (
     "Internal Displacement Monitoring Centre. Global Internal Displacement Database. IDMC (2026). Available at: "
     "https://www.internal-displacement.org/database/displacement-data/ (Accessed: [date of access])."
 )
-# Copied from readme_revisions.SEPTEMBER_2026_NOTE.
 REVISION_NOTE_SEPTEMBER_2026 = (
     "All IDP stock figures for 2008–2016 were updated in this release as part of the Historical data "
     "revision project. Because every IDPs figure was updated, only Internal Displacements changes are "
@@ -247,8 +246,8 @@ class Command(BaseCommand):
         return labels[label]
 
 
-# Revision rows of the four published rounds, copied as literals from the README revision tables
-# (apps/gidd/readme_revisions.py) so this backfill keeps working after those tables moved
+# Revision rows of the four published rounds, copied from the README revision tables before the
+# exports started reading them from GiddReleaseRevision. Row order is the published order.
 
 # 24 rows. README heading: FIGURES REVIEWED IN JANUARY 2025.
 REVISIONS_JANUARY_2025: typing.Tuple[RevisionRow, ...] = (

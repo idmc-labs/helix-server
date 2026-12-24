@@ -15,7 +15,8 @@ import openpyxl
 from django.core.management import call_command
 from django.test import TestCase
 
-from apps.gidd.management.commands.backfill_gidd_releases import REVISIONS
+from apps.country.models import Country
+from apps.gidd.management.commands.backfill_gidd_releases import REVISION_NOTE_SEPTEMBER_2026, REVISIONS
 from apps.gidd.models import (
     GiddDisplacement,
     GiddFigure,
@@ -25,12 +26,12 @@ from apps.gidd.models import (
     StatusLog,
 )
 from apps.gidd.readme_blocks import CITATION_INTRO
-from apps.gidd.readme_revisions import SEPTEMBER_2026_NOTE
 from apps.gidd.tests.test_gidd_release_mutations import make_release
 from apps.gidd.views import DisaggregationViewSet, DisasterViewSet, DisplacementDataViewSet
 from utils.factories import (
     CountryFactory,
     CountryRegionFactory,
+    GeographicalGroupFactory,
     MonitoringSubRegionFactory,
     UserFactory,
 )
@@ -211,30 +212,8 @@ class TestReadmeNamesOnlyItsOwnSheets(GiddReadmeTestCase):
         self.assertNotIn("2_Context_Displacement_data", "\n".join(self.geojson))
 
 
-class TestIdpsNoteScope(GiddReadmeTestCase):
-    """The September 2026 note explains an absence of IDPs rows, so it needs an IDPs metric."""
-
-    def test_the_idps_note_appears_only_where_an_idps_metric_exists(self):
-        for name, lines in (
-            ("displacement", self.displacement),
-            ("disaggregation", self.disaggregation),
-            ("geojson", self.geojson),
-        ):
-            self.assertIn(SEPTEMBER_2026_NOTE, lines, f"the {name} README reports IDPs and must carry the note")
-            self.assertTrue(
-                [row for rows in _revision_tables(lines).values() for row in rows if row[5] == "IDPs"],
-                f"the {name} README carries the note but lists no IDPs revision, so the note explains nothing",
-            )
-
-        self.assertNotIn(SEPTEMBER_2026_NOTE, self.disaster)
-        self.assertFalse(
-            [row for rows in _revision_tables(self.disaster).values() for row in rows if row[5] == "IDPs"],
-            "the disaster workbook carries no IDPs metric, so it must list no IDPs revision",
-        )
-
-
 class TestReadmeFromReleases(GiddReadmeTestCase):
-    """The header and the CHANGELOG are read from GiddRelease (A10.2.1, A10.2.2)."""
+    """The header, CHANGELOG and revision rounds are read from GiddRelease (A10.2.1 - A10.2.3)."""
 
     CHANGELOG_HEADER = COLUMN_SEPARATOR.join(["Version", "Date", "Notes"])
 
@@ -244,6 +223,8 @@ class TestReadmeFromReleases(GiddReadmeTestCase):
     @staticmethod
     def _starting_with(lines, prefix):
         return [line for line in lines if line.startswith(prefix)]
+
+    # --- header -----------------------------------------------------------------------------
 
     def test_the_header_describes_the_live_release_not_the_last_run(self):
         log = StatusLog.objects.create(triggered_by=UserFactory.create(), status=StatusLog.Status.SUCCESS)
@@ -288,11 +269,57 @@ class TestReadmeFromReleases(GiddReadmeTestCase):
     def test_hidden_and_draft_releases_are_not_published(self):
         GiddRelease.objects.filter(version="3.1").update(is_visible_in_gidd=False)
         # set_gidd_release_visibility accepts a draft, which is still unpublished.
-        make_release(version="5-draft", release_date="2027-05-01", is_visible_in_gidd=True)
+        make_release(version="5-draft", release_date="2027-05-01", is_visible_in_gidd=True, revision_note="Draft note")
         self.build_readmes()
         self.assertEqual([row[0] for row in self._changelog()], ["4", "3.0", "2.0"])
+        for name, lines in self.readmes().items():
+            with self.subTest(name):
+                self.assertNotIn("Draft note", lines)
+                self.assertEqual(
+                    list(_revision_tables(lines)),
+                    [
+                        "FIGURES REVIEWED IN SEPTEMBER 2026",
+                        "FIGURES REVIEWED IN MAY 2025",
+                        "FIGURES REVIEWED IN JANUARY 2025",
+                    ],
+                )
 
     def test_control_characters_in_a_release_do_not_break_the_exports(self):
-        GiddRelease.objects.filter(is_live=True).update(notes="A\x0bB", citation="C\x0bD")
+        GiddRelease.objects.filter(is_live=True).update(notes="A\x0bB", citation="C\x0bD", revision_note="E\x0bF")
         self.build_readmes()
         self.assertEqual(self._changelog()[0][2], "AB")
+
+    # --- revision rounds --------------------------------------------------------------------
+
+    def test_every_published_row_is_kept_in_order(self):
+        # REVISIONS holds the rows as they were published before the exports read the database.
+        months = {1: "JANUARY", 5: "MAY", 9: "SEPTEMBER"}
+        expected = {
+            f"FIGURES REVIEWED IN {months[month]} {year}": [
+                (iso3, str(figure_year), cause, category) for iso3, figure_year, cause, category in rows
+            ]
+            for (year, month), rows in REVISIONS.items()
+        }
+        for name in ("displacement", "disaggregation", "geojson"):
+            tables = _revision_tables(getattr(self, name))
+            self.assertEqual({h: [(r[0], *r[3:]) for r in rows] for h, rows in tables.items()}, expected, name)
+
+    def test_the_revision_note_is_under_its_heading_in_every_export(self):
+        for name, lines in self.readmes().items():
+            with self.subTest(name):
+                heading = lines.index("FIGURES REVIEWED IN SEPTEMBER 2026")
+                self.assertEqual(lines[heading + 1], REVISION_NOTE_SEPTEMBER_2026)
+                self.assertEqual(lines.count(REVISION_NOTE_SEPTEMBER_2026), 1)
+
+    def test_the_americas_stay_one_published_region(self):
+        usa = Country.objects.get(iso3="USA")
+        for group, published in [
+            ("North America", "The Americas"),
+            ("Latin America and the Caribbean", "The Americas"),
+            ("South Asia", "South Asia"),
+        ]:
+            usa.geographical_group = GeographicalGroupFactory.create(name=group)
+            usa.save()
+            self.build_readmes()
+            rows = _revision_tables(self.displacement)["FIGURES REVIEWED IN JANUARY 2025"]
+            self.assertEqual(rows[-1][:3], ("USA", "Usa", published))

@@ -8,9 +8,8 @@ from django.utils import timezone
 from apps.country.models import Country
 from apps.crisis.models import Crisis
 from apps.entry.models import Figure
-from apps.gidd.management.commands.backfill_gidd_releases import REVISIONS
+from apps.gidd.management.commands.backfill_gidd_releases import REVISION_NOTE_SEPTEMBER_2026, REVISIONS
 from apps.gidd.models import GiddRelease, GiddReleaseRevision, StatusLog
-from apps.gidd.readme_revisions import SEPTEMBER_2026_NOTE
 from utils.factories import CountryFactory, CountryRegionFactory, MonitoringSubRegionFactory, UserFactory
 from utils.tests import HelixTestCase
 
@@ -138,7 +137,7 @@ class TestBackfillGiddReleases(HelixTestCase):
     def test_only_release_4_gets_the_revision_note(self):
         self._backfill()
         notes = dict(GiddRelease.objects.exclude(revision_note=None).values_list("version", "revision_note"))
-        self.assertEqual(notes, {"4": SEPTEMBER_2026_NOTE})
+        self.assertEqual(notes, {"4": REVISION_NOTE_SEPTEMBER_2026})
 
     def test_rerunning_fails_and_changes_nothing(self):
         self._backfill()

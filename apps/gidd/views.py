@@ -467,7 +467,10 @@ class DisasterViewSet(ListOnlyViewSetMixin):
         readme_text_3 = [
             [],
             # No 2_Context_Displacement_data sheet here, so the intro must not point at one.
-            *historical_revisions_block(cause="Disaster", category="Internal Displacements"),
+            *historical_revisions_block(
+                cause=Crisis.CRISIS_TYPE.DISASTER,
+                category=Figure.FIGURE_CATEGORY_TYPES.NEW_DISPLACEMENT,
+            ),
         ]
 
         for item in readme_text_3:
