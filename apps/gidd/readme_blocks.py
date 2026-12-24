@@ -6,6 +6,7 @@ which cause it covers, which sheets it carries, how it should be cited. The GeoJ
 carries the same text as a single string; `rows_to_text` renders the row form for it.
 """
 
+import datetime
 import typing
 
 from apps.gidd.models import GiddRelease
@@ -183,6 +184,24 @@ def preamble_block(
 def data_description_block(name: str) -> Rows:
     """The heading that introduces the field list for one sheet of the workbook."""
     return [[], [f"DATA DESCRIPTION: {name}"], []]
+
+
+# changelog
+def _long_date(date: datetime.date) -> str:
+    return f"{date:%B} {date.day}, {date.year}"
+
+
+def changelog_block() -> Rows:
+    """One row per published, visible release, newest first."""
+    return [
+        ["CHANGELOG"],
+        [],
+        ["Version", "Date", "Notes"],
+        *[
+            [authored_text(release.version), _long_date(release.release_date), authored_text(release.notes)]
+            for release in GiddRelease.published_in_gidd()
+        ],
+    ]
 
 
 # --- displacement export, README version 4 --------------------------------------------------

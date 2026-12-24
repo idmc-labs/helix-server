@@ -26,6 +26,7 @@ from apps.gidd.models import (
 )
 from apps.gidd.readme_blocks import CITATION_INTRO
 from apps.gidd.readme_revisions import SEPTEMBER_2026_NOTE
+from apps.gidd.tests.test_gidd_release_mutations import make_release
 from apps.gidd.views import DisaggregationViewSet, DisasterViewSet, DisplacementDataViewSet
 from utils.factories import (
     CountryFactory,
@@ -233,7 +234,9 @@ class TestIdpsNoteScope(GiddReadmeTestCase):
 
 
 class TestReadmeFromReleases(GiddReadmeTestCase):
-    """The header is read from the live release (A10.2.1)."""
+    """The header and the CHANGELOG are read from GiddRelease (A10.2.1, A10.2.2)."""
+
+    CHANGELOG_HEADER = COLUMN_SEPARATOR.join(["Version", "Date", "Notes"])
 
     def readmes(self):
         return {**self.legacy_readmes(), "displacement": self.displacement}
@@ -266,3 +269,30 @@ class TestReadmeFromReleases(GiddReadmeTestCase):
             with self.subTest(name):
                 self.assertIn("LAST UPDATE: NA", lines)
                 self.assertNotIn("CITATION:", lines)
+
+    # --- changelog --------------------------------------------------------------------------
+
+    def _changelog(self):
+        start = self.displacement.index(self.CHANGELOG_HEADER)
+        return [line.split(COLUMN_SEPARATOR) for line in self.displacement[start + 1 :]]
+
+    def test_the_changelog_lists_visible_releases_newest_first(self):
+        self.assertEqual(
+            [row[:2] for row in self._changelog()],
+            [["4", "September 1, 2026"], ["3.1", "May 12, 2026"], ["3.0", "May 13, 2025"], ["2.0", "January 31, 2025"]],
+        )
+        self.assertEqual(self._changelog()[2][2], "Added May 2025 revision round (61 figures).")
+        for name, lines in self.legacy_readmes().items():
+            self.assertNotIn("CHANGELOG", lines, name)
+
+    def test_hidden_and_draft_releases_are_not_published(self):
+        GiddRelease.objects.filter(version="3.1").update(is_visible_in_gidd=False)
+        # set_gidd_release_visibility accepts a draft, which is still unpublished.
+        make_release(version="5-draft", release_date="2027-05-01", is_visible_in_gidd=True)
+        self.build_readmes()
+        self.assertEqual([row[0] for row in self._changelog()], ["4", "3.0", "2.0"])
+
+    def test_control_characters_in_a_release_do_not_break_the_exports(self):
+        GiddRelease.objects.filter(is_live=True).update(notes="A\x0bB", citation="C\x0bD")
+        self.build_readmes()
+        self.assertEqual(self._changelog()[0][2], "AB")

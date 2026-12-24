@@ -851,6 +851,14 @@ class GiddRelease(MetaInformationAbstractModel):
     def get_live(cls) -> typing.Optional["GiddRelease"]:
         return cls.objects.filter(is_live=True).first()
 
+    @classmethod
+    def published_in_gidd(cls) -> "models.QuerySet[GiddRelease]":
+        """The releases every export README lists: published and visible, the live one included, newest first.
+
+        Drafts are excluded even when made visible (set_gidd_release_visibility accepts any release).
+        """
+        return cls.objects.filter(status=cls.Status.PUBLISHED, is_visible_in_gidd=True).order_by("-release_date", "-id")
+
     def first_published_at(self) -> typing.Optional[datetime.datetime]:
         """Completion time of the first successful run; None while the release is a draft."""
         return (

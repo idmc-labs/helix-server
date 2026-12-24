@@ -873,26 +873,7 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
             ws4.append(item)
 
         ws4.append([])
-        readme_text_7 = [
-            ["CHANGELOG"],
-            [],
-            ["Version", "Date", "Notes"],
-            [
-                "4",
-                "September 1, 2026",
-                "This release includes updates from the Historical data revision project. All IDP stock figures "
-                "for 2008–2016 have been updated in the September 2026 release. Because every IDPs figure was "
-                "updated, only Internal Displacements changes are listed in Figures reviewed.",
-            ],
-            [
-                "3.1",
-                "May 12, 2026",
-                "Added Q2 2026 revision round (13 figures). Standardized Disasters -> Disaster in revision tables.",
-            ],
-            ["3.0", "May 13, 2025", "Added May 2025 revision round (61 figures)."],
-            ["2.0", "Jan 2025", "Added January 2025 revision round (24 figures)."],
-        ]
-        for item in readme_text_7:
+        for item in readme_blocks.changelog_block():
             ws4.append(item)
 
         return wb
