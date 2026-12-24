@@ -452,8 +452,6 @@ class GiddReleaseRevisionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(gettext("Only IDPs and Internal Displacements figures can be revised."))
         return category
 
-    # TODO(A10.1.3): validate year against the range the release covers, once that range is defined.
-
     def validate(self, attrs):
         attrs = super().validate(attrs)
         attrs["country"] = self._countries_by_iso3()[attrs["iso3"]]
