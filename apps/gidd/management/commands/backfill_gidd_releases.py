@@ -36,10 +36,8 @@ REVISION_CATEGORIES = {
 }
 
 
-# Copied from readme_blocks.citation_row().
 CITATION_2026 = (
-    "All derived work from IDMC data could cite IDMC following this example: Internal Displacement "
-    "Monitoring Centre. Global Internal Displacement Database. IDMC (2026). Available at: "
+    "Internal Displacement Monitoring Centre. Global Internal Displacement Database. IDMC (2026). Available at: "
     "https://www.internal-displacement.org/database/displacement-data/ (Accessed: [date of access])."
 )
 # Copied from readme_revisions.SEPTEMBER_2026_NOTE.

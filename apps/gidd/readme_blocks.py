@@ -8,15 +8,15 @@ carries the same text as a single string; `rows_to_text` renders the row form fo
 
 import typing
 
+from apps.gidd.models import GiddRelease
+from utils.common import get_valid_xml_string
+
 Rows = typing.List[typing.List[str]]
 
 SOURCE_ROW = "SOURCE: Internal Displacement Monitoring Centre (IDMC)"
 CONTACT_ROW = "CONTACT: ch.datainfo@idmc.ch"
 
-CITATION_URL = "https://www.internal-displacement.org/database/displacement-data/"
-
-DATABASE_NAME = "Global Internal Displacement Database"
-DATABASE_NAME_DISASTERS = "Global Internal Displacement Database - Disasters"
+CITATION_INTRO = "All derived work from IDMC data could cite IDMC following this example:"
 
 
 # --- description ---------------------------------------------------------------------------
@@ -125,27 +125,33 @@ COVERAGE_DISASTERS_ONLY = (
 )
 
 
-def citation_row(database: str = DATABASE_NAME) -> str:
-    return (
-        "All derived work from IDMC data could cite IDMC following this example: Internal Displacement "
-        f"Monitoring Centre. {database}. IDMC (2026). Available at: "
-        f"{CITATION_URL} (Accessed: [date of access])."
-    )
+def authored_text(text: typing.Optional[str]) -> str:
+    """Text an Admin typed on a release, without the control characters a workbook refuses.
+
+    openpyxl raises on them, so one pasted into a release would break every export.
+    """
+    return get_valid_xml_string(text, escape=False).strip()
 
 
 def preamble_block(
     title: str,
     filename: str,
     extracted_on: str,
-    last_update: str,
+    release: typing.Optional[GiddRelease],
     description: Rows,
     definitions: Rows,
     coverage: str,
     license_row: str = LICENSE_ROW,
-    citation: typing.Optional[str] = None,
-    version: typing.Optional[str] = None,
+    show_version: bool = False,
 ) -> Rows:
-    """Everything from TITLE down to CONTACT, in the order every GIDD README publishes it."""
+    """Everything from TITLE down to CONTACT, in the order every GIDD README publishes it.
+
+    `release` is the live release: LAST UPDATE, README VERSION and CITATION all describe it. With no
+    live release the header says so for the date and leaves the other two out.
+    """
+    last_update = release.release_date.strftime("%B %d, %Y") if release else "NA"
+    version = authored_text(release.version) if release and show_version else ""
+    citation = authored_text(release.citation) if release else ""
     return [
         [f"TITLE: {title}"],
         [],
@@ -169,9 +175,7 @@ def preamble_block(
         [],
         [coverage],
         [],
-        ["CITATION:"],
-        [citation or citation_row()],
-        [],
+        *([["CITATION:"], [f"{CITATION_INTRO} {citation}"], []] if citation else []),
         [CONTACT_ROW],
     ]
 
