@@ -18,6 +18,7 @@ from apps.gidd.views import (
     DisplacementDataViewSet,
 )
 from helix.caches import external_api_cache
+from utils.common import INTERNAL_REQUEST_ATTR
 
 logger = logging.getLogger(__name__)
 
@@ -59,11 +60,19 @@ class Command(BaseCommand):
         subparsers = parser.add_subparsers(dest="subcommand", required=True)
 
         warmup = subparsers.add_parser("warmup", help="Warm GIDD export cache.")
-        warmup.add_argument(
+        warmup_client = warmup.add_mutually_exclusive_group(required=True)
+        warmup_client.add_argument(
             "--client-id",
             type=str,
-            required=True,
             help="Active client_id required to authorize the cache warmup. Use the 'clients' subcommand to list options.",
+        )
+        # NOTE: --internal exists for the background refresh (tasks.refresh_gidd_export_cache). The export views
+        # accept only a registered client, and a background task has none. Using a real client's code would
+        # count every automatic warmup as that client's usage, and would fail once the client is deactivated.
+        warmup_client.add_argument(
+            "--internal",
+            action="store_true",
+            help="Warm as the server itself: no client is needed and no client usage is recorded.",
         )
         warmup.add_argument(
             "--key",
@@ -120,13 +129,15 @@ class Command(BaseCommand):
             self.err_console.print(f"[bold red]Invalid JSON for --filters:[/bold red] {e}")
             return
 
-        client_id = options["client_id"]
-        active_ids = external_api_cache.get("client_ids", []) or []
-        if client_id not in active_ids:
-            raise CommandError(
-                f"client_id '{client_id}' is not active. Use `gidd_helper clients` to list active client_ids."
-            )
-        query_params["client_id"] = client_id
+        is_internal = options["internal"]
+        if not is_internal:
+            client_id = options["client_id"]
+            active_ids = external_api_cache.get("client_ids", []) or []
+            if client_id not in active_ids:
+                raise CommandError(
+                    f"client_id '{client_id}' is not active. Use `gidd_helper clients` to list active client_ids."
+                )
+            query_params["client_id"] = client_id
 
         key_value = options["key"]
         keys = [GiddExportCache.Key(key_value)] if key_value else ALL_KEYS
@@ -144,6 +155,8 @@ class Command(BaseCommand):
             start = time.time()
             try:
                 request = factory.get(url, query_params)
+                # NOTE: With --internal, this mark makes track_gidd skip the client check and the usage count.
+                setattr(request, INTERNAL_REQUEST_ATTR, is_internal)
                 response = view(request)
                 elapsed = time.time() - start
                 # The views answer an error with a response instead of raising.

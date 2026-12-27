@@ -154,11 +154,21 @@ def round_and_remove_zero(num):
     return sign * round(num / 1000) * 1000
 
 
+# NOTE: Background cache warmup runs without a registered client.
+# This attribute lets the export views identify internal requests and skip
+# client authorization and usage tracking.
+INTERNAL_REQUEST_ATTR = "is_gidd_internal_request"
+
+
 def track_gidd(client_id, endpoint_type, viewset: viewsets.GenericViewSet = None):
     from apps.contrib.models import Client
 
     if viewset and getattr(viewset, "swagger_fake_view", False):
         # Skip check for swagger view
+        return
+
+    if viewset and getattr(getattr(viewset, "request", None), INTERNAL_REQUEST_ATTR, False):
+        # The server is warming its own cache: there is no client to authorize or to count.
         return
 
     if client_id not in external_api_cache.get("client_ids", []):

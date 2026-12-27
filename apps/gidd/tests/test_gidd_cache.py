@@ -364,6 +364,7 @@ class TestGiddHelperClients(GiddCacheTestMixin, HelixTestCase):
         self.assertIn("(not in DB)", output)
 
 
+@override_settings(GIDD_EXPORT_CACHE_DISABLED=False)
 @patch("apps.gidd.views.track_gidd", return_value=None)
 class TestGiddExportCacheAPI(GiddCacheTestMixin, HelixTestCase):
     DISASTER_EXPORT_URL = "/external-api/gidd/disasters/disaster-export/"
