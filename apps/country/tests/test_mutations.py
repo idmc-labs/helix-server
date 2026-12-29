@@ -1,5 +1,10 @@
+import csv
 import json
+import tempfile
+from datetime import date
+from io import StringIO
 
+from django.core.management import call_command
 from django.utils import timezone
 
 from apps.country.models import HouseholdSize
@@ -374,3 +379,83 @@ class TestCarryOverHouseholdSize(HelixGraphQLTestCase):
             content = json.loads(response.content)
             self.assertIn(PERMISSION_DENIED_MESSAGE, content["errors"][0]["message"])
         self.assertFalse(HouseholdSize.objects.filter(year=2025).exists())
+
+
+class TestEditPathsAgree(HelixGraphQLTestCase):
+    """
+    The same edit made in the application and by the update_ahhs command leaves the same household size rows.
+    """
+
+    YEAR = 2024
+    FIELDS = ("year", "is_active", *HouseholdSize.DATA_FIELDS)
+
+    def setUp(self) -> None:
+        self.app_country = CountryFactory.create(iso3="IND")
+        self.command_country = CountryFactory.create(iso3="NPL")
+        for country in (self.app_country, self.command_country):
+            HouseholdSizeFactory.create(
+                country=country,
+                year=self.YEAR,
+                size=5.0,
+                data_source_category="Census",
+                source="Old source",
+                source_link="https://example.com/old",
+                notes="Old notes",
+                reference_date=date(self.YEAR, 1, 1),
+                gap_filling_method=HouseholdSize.GAP_FILLING_METHOD.EXACT_YEAR,
+                is_active=True,
+            )
+        self.edit = {
+            "size": 6.0,
+            "data_source_category": "Survey",
+            "source": "New source",
+            "source_link": "https://example.com/new",
+            "notes": "New notes",
+            "reference_date": "2021-06-30",
+        }
+
+    def rows(self, country) -> list:
+        return list(HouseholdSize.objects.filter(country=country).order_by("is_active").values(*self.FIELDS))
+
+    def test_app_and_command_leave_the_same_rows(self):
+        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
+        response = self.query(
+            """
+            mutation CreateHouseholdSize($input: HouseholdSizeCreateInputType!) {
+                createHouseholdSize(data: $input) { ok errors }
+            }
+            """,
+            input_data={
+                "country": str(self.app_country.id),
+                "year": self.YEAR,
+                "size": self.edit["size"],
+                "dataSourceCategory": self.edit["data_source_category"],
+                "source": self.edit["source"],
+                "sourceLink": self.edit["source_link"],
+                "notes": self.edit["notes"],
+                "referenceDate": self.edit["reference_date"],
+            },
+        )
+        self.assertTrue(json.loads(response.content)["data"]["createHouseholdSize"]["ok"], response.content)
+
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False) as csv_file:
+            writer = csv.writer(csv_file)
+            writer.writerow(
+                ["Year", "AHHS", "ISO3", "Data source category", "Reference date", "Source", "Source link", "Notes"]
+            )
+            writer.writerow(
+                [
+                    self.YEAR,
+                    self.edit["size"],
+                    "NPL",
+                    self.edit["data_source_category"],
+                    self.edit["reference_date"],
+                    self.edit["source"],
+                    self.edit["source_link"],
+                    self.edit["notes"],
+                ]
+            )
+        call_command("update_ahhs", csv_file.name, year=self.YEAR, figure_update_mode="none", stdout=StringIO())
+
+        self.assertEqual(len(self.rows(self.app_country)), 2)
+        self.assertEqual(self.rows(self.app_country), self.rows(self.command_country))
