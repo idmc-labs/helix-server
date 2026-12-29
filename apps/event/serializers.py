@@ -24,6 +24,16 @@ from utils.validations import (
     is_date_within_future_bound,
 )
 
+HAZARD_FIELDS = (
+    "hazard_intensity_value",
+    "hazard_intensity_unit",
+    "hazard_source_name",
+    "hazard_source_event_id",
+    "hazard_footprint_url",
+    "hazard_footprint_id",
+    "hazard_footprint_geometry_type",
+)
+
 
 class ActorSerializer(MetaInformationSerializerMixin, serializers.ModelSerializer):
     class Meta:
@@ -86,6 +96,19 @@ class EventSerializer(MetaInformationSerializerMixin, serializers.ModelSerialize
         if value is not None and not math.isfinite(value):
             raise serializers.ValidationError(gettext("A valid number is required."))
         return value
+
+    def _validate_hazard_fields(self, attrs, event_type):
+        # Hazard intensity is recorded for disaster events only.
+        errors = OrderedDict()
+        if event_type == Crisis.CRISIS_TYPE.DISASTER:
+            return errors
+        for field in HAZARD_FIELDS:
+            if attrs.get(field) not in (None, ""):
+                errors[field] = gettext("Hazard intensity is recorded for disaster events only.")
+            else:
+                # Clears the values an event kept from when it was a disaster.
+                attrs[field] = None
+        return errors
 
     def _validate_event_codes(self, attrs):
         errors = OrderedDict()
@@ -297,6 +320,7 @@ class EventSerializer(MetaInformationSerializerMixin, serializers.ModelSerialize
             errors.update(self._validate_other(attrs))
         else:
             assert_never(event_type)
+        errors.update(self._validate_hazard_fields(attrs, event_type))
 
         errors.update(self._validate_crisis(attrs))
         errors.update(self._validate_event_date_order(attrs))

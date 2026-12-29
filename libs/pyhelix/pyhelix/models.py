@@ -147,6 +147,17 @@ class HulkEventImportEventCode(BaseModel):
     event_code_type: EventCodeType
 
 
+HAZARD_FIELDS = (
+    "hazard_intensity_value",
+    "hazard_intensity_unit",
+    "hazard_source_name",
+    "hazard_source_event_id",
+    "hazard_footprint_url",
+    "hazard_footprint_id",
+    "hazard_footprint_geometry_type",
+)
+
+
 class HulkEventImport(HulkBaseModel):
     _hulk_data_type = HulkDataTypeEnum.EVENT
     event_name: str
@@ -233,6 +244,15 @@ class HulkEventImport(HulkBaseModel):
             typing_extensions.assert_never(event_type)
 
         return data
+
+    @model_validator(mode="after")
+    def _validate_hazard_for_disaster_only(self):
+        if self.event_cause.name == CRISIS_TYPE.DISASTER.name:
+            return self
+        for field in HAZARD_FIELDS:
+            if getattr(self, field) is not None:
+                raise ValueError(f"{field}: Hazard intensity is recorded for disaster events only.")
+        return self
 
     @model_validator(mode="after")
     def _validate_dates(self):

@@ -16,6 +16,7 @@ from utils.factories import (
     CountryFactory,
     DisasterSubTypeFactory,
     EventFactory,
+    ViolenceSubTypeFactory,
 )
 from utils.graphene.pagination import nulls_last_order_queryset
 from utils.tests import HelixGraphQLTestCase, HelixTestCase, create_user_with_role
@@ -112,6 +113,26 @@ class TestEventHazardMutations(HelixGraphQLTestCase):
         result = content["data"]["updateEvent"]["result"]
         for field, value in FULL_HAZARD_INPUT.items():
             self.assertEqual(result[field], value, field)
+
+    def test_non_disaster_event_refuses_hazard_fields(self):
+        response, content = self._create(
+            eventType="CONFLICT", violenceSubType=ViolenceSubTypeFactory.create().id, hazardIntensityValue=7.8
+        )
+        self.assertFalse(content["data"]["createEvent"]["ok"], content)
+        self.assertIn("hazardIntensityValue", json.dumps(content["data"]["createEvent"]["errors"]))
+
+    def test_changing_to_non_disaster_clears_hazard_fields(self):
+        _, content = self._create(**FULL_HAZARD_INPUT)
+        event_id = content["data"]["createEvent"]["result"]["id"]
+        response = self.query(
+            self.update_mutation,
+            input_data={"id": event_id, "eventType": "CONFLICT", "violenceSubType": ViolenceSubTypeFactory.create().id},
+        )
+        content = json.loads(response.content)
+        self.assertTrue(content["data"]["updateEvent"]["ok"], content)
+        result = content["data"]["updateEvent"]["result"]
+        for field in FULL_HAZARD_INPUT:
+            self.assertIsNone(result[field], field)
 
     def test_non_numeric_intensity_value_refused(self):
         count = Event.objects.count()
@@ -221,6 +242,12 @@ class TestHulkEventImportHazard(HelixTestCase):
         for value in ["7.8M", "nan", "inf", True]:
             with self.assertRaises(PydanticValidationError, msg=value):
                 HulkEventImport(**self._row(hazard_intensity_value=value))
+
+    def test_non_disaster_event_refuses_hazard_fields(self):
+        row = self._row(event_cause="CONFLICT", violence_sub_type_id=ViolenceSubTypeFactory.create().id)
+        HulkEventImport(**row, hazard_intensity_value="")
+        with self.assertRaises(PydanticValidationError):
+            HulkEventImport(**row, hazard_source_name="EMDAT")
 
     def test_text_longer_than_the_model_refused(self):
         for field in ["hazard_intensity_unit", "hazard_footprint_geometry_type"]:
