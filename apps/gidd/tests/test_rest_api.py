@@ -711,6 +711,7 @@ DISAGGREGATION_FIELDS = [
     "publishers",
     "sources",
     "sources_type",
+    "sources_sub_type",
     "is_housing_destruction",
     "displacement_occurred",
     "displacement_occurred_name",
@@ -789,6 +790,8 @@ class TestGiddDisaggregationListRestApi(GiddRestApiMixin, HelixAPITestCase):
             cause=Crisis.CRISIS_TYPE.DISASTER,
             disaster_type_name="Flood",
             disaster_category_name="Natural",
+            sources_type=["Government"],
+            sources_sub_type=["Local Authorities"],
         )
         payload = self.get_list(DISAGGREGATION_URL)
         self.assert_envelope(payload, 1)
@@ -803,6 +806,8 @@ class TestGiddDisaggregationListRestApi(GiddRestApiMixin, HelixAPITestCase):
         self.assertEqual(row["category_name"], "Internal Displacements")
         self.assertEqual(row["hazard_type"], "Flood")
         self.assertEqual(row["hazard_category"], "Natural")
+        self.assertEqual(row["sources_type"], ["Government"])
+        self.assertEqual(row["sources_sub_type"], ["Local Authorities"])
         self.assertEqual(row["event_name"], "Afghanistan: Earthquake")
         self.assertEqual(row["event_cause"], Crisis.CRISIS_TYPE.DISASTER.value)
         self.assertEqual(row["event_cause_name"], "Disaster")
