@@ -381,6 +381,12 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                 "Event Codes (Code:Type)",
                 "Event ID",
                 "Displacement occurred",
+                "Hazard intensity value",
+                "Hazard intensity unit",
+                "Hazard source name",
+                "Hazard footprint URL",
+                "Hazard footprint ID",
+                "Hazard footprint geometry type",
             ]
         )
 
@@ -405,6 +411,12 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                     ),
                     disaster.event_raw_id,
                     self.get_displacement_status(disaster.displacement_occurred),
+                    disaster.hazard_intensity_value,
+                    disaster.hazard_intensity_unit,
+                    disaster.hazard_source_name,
+                    disaster.hazard_footprint_url,
+                    disaster.hazard_footprint_id,
+                    disaster.hazard_footprint_geometry_type,
                 ]
             )
 
@@ -459,6 +471,24 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                 "Displacement Occurred: This field contains values that represent if preventive evacuations were reported. "
                 "These evacuations are the result of existing early warning systems."
             ],
+            [
+                "Hazard intensity value: The measured strength of the hazard as a number, such as an earthquake "
+                "magnitude of 7.8 or a wind speed of 185."
+            ],
+            ["Hazard intensity unit: The unit of the intensity value, such as M, km/h or knots."],
+            [
+                "Hazard source name: The name of the provider that supplied the event record, such as EM-DAT, GLIDE, "
+                "GDACS or IFRC."
+            ],
+            [
+                "Hazard footprint URL: A link to the file or API that holds the hazard's spatial footprint, which is "
+                "the area the hazard affected."
+            ],
+            [
+                "Hazard footprint ID: The identifier that links the event to its geolocation or footprint record in "
+                "the geographic table."
+            ],
+            ["Hazard footprint geometry type: The shape type of the footprint geometry."],
         ]
 
         for item in readme_text_2:
@@ -1005,6 +1035,12 @@ DISAGGREGATION_EXPORT_VALUES = (
     "gidd_event__event_codes",
     "gidd_event__event_codes_type",
     "gidd_event__event_codes_iso3",
+    "gidd_event__hazard_intensity_value",
+    "gidd_event__hazard_intensity_unit",
+    "gidd_event__hazard_source_name",
+    "gidd_event__hazard_footprint_url",
+    "gidd_event__hazard_footprint_id",
+    "gidd_event__hazard_footprint_geometry_type",
 )
 
 
@@ -1193,6 +1229,12 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                             "Pcode accuracy": [_get_pcode_accuracy_label(x) for x in item["locations_pcode_accuracy"]],
                             "Pcode source": item["locations_pcode_source"],
                             "Displacement occurred": self._get_displacement_occurred(item["displacement_occurred"]),
+                            "Hazard intensity value": item["gidd_event__hazard_intensity_value"],
+                            "Hazard intensity unit": item["gidd_event__hazard_intensity_unit"],
+                            "Hazard source name": item["gidd_event__hazard_source_name"],
+                            "Hazard footprint URL": item["gidd_event__hazard_footprint_url"],
+                            "Hazard footprint ID": item["gidd_event__hazard_footprint_id"],
+                            "Hazard footprint geometry type": item["gidd_event__hazard_footprint_geometry_type"],
                         }
                     ),
                 }
@@ -1254,6 +1296,12 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                 "Pcode accuracy",
                 "Pcode source",
                 "Displacement occurred",
+                "Hazard intensity value",
+                "Hazard intensity unit",
+                "Hazard source name",
+                "Hazard footprint URL",
+                "Hazard footprint ID",
+                "Hazard footprint geometry type",
             ]
         )
 
@@ -1413,6 +1461,13 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                     _get_pcode_accuracy_labels(item["locations_pcode_accuracy"]),
                     _join_keeping_gaps(item["locations_pcode_source"]),
                     self._get_displacement_occurred(item["displacement_occurred"]),
+                    item["gidd_event__hazard_intensity_value"],
+                    item["gidd_event__hazard_intensity_unit"],
+                    item["gidd_event__hazard_source_name"],
+                    item["gidd_event__hazard_footprint_url"],
+                    item["gidd_event__hazard_footprint_id"],
+                    # Last column: an empty string keeps the cell, so every row is as wide as the header.
+                    item["gidd_event__hazard_footprint_geometry_type"] or "",
                 ]
             )
 

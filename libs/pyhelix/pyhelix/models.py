@@ -147,6 +147,17 @@ class HulkEventImportEventCode(BaseModel):
     event_code_type: EventCodeType
 
 
+HAZARD_FIELDS = (
+    "hazard_intensity_value",
+    "hazard_intensity_unit",
+    "hazard_source_name",
+    "hazard_source_event_id",
+    "hazard_footprint_url",
+    "hazard_footprint_id",
+    "hazard_footprint_geometry_type",
+)
+
+
 class HulkEventImport(HulkBaseModel):
     _hulk_data_type = HulkDataTypeEnum.EVENT
     event_name: str
@@ -173,6 +184,41 @@ class HulkEventImport(HulkBaseModel):
 
     event_codes: typing.List[HulkEventImportEventCode]
 
+    # Hazard intensity and footprint (all optional). Helix's serializer validates these again.
+    hazard_intensity_value: typing.Optional[float] = Field(default=None, allow_inf_nan=False)
+    """A number, e.g. 7.8 or 185. Values with the unit attached, such as "7.8M", are refused."""
+    hazard_intensity_unit: typing.Optional[str] = Field(default=None, max_length=64)
+    hazard_source_name: typing.Optional[str] = Field(default=None, max_length=256)
+    hazard_source_event_id: typing.Optional[str] = Field(default=None, max_length=256)
+    hazard_footprint_url: typing.Optional[str] = Field(default=None, max_length=2048)
+    hazard_footprint_id: typing.Optional[str] = Field(default=None, max_length=256)
+    hazard_footprint_geometry_type: typing.Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("hazard_intensity_value", mode="before")
+    @classmethod
+    def _validate_hazard_intensity_value(cls, v):
+        # pydantic's lax float would turn True into 1.0
+        if isinstance(v, bool):
+            raise ValueError("hazard_intensity_value must be a number")
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
+    @field_validator(
+        "hazard_source_name",
+        "hazard_source_event_id",
+        "hazard_footprint_url",
+        "hazard_footprint_id",
+        "hazard_intensity_unit",
+        "hazard_footprint_geometry_type",
+        mode="before",
+    )
+    @classmethod
+    def _blank_hazard_text_to_none(cls, v):
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v.strip() if isinstance(v, str) else v
+
     @field_validator("event_narrative")
     @classmethod
     def _validate_event_narrative(cls, v: str) -> str:
@@ -198,6 +244,15 @@ class HulkEventImport(HulkBaseModel):
             typing_extensions.assert_never(event_type)
 
         return data
+
+    @model_validator(mode="after")
+    def _validate_hazard_for_disaster_only(self):
+        if self.event_cause.name == CRISIS_TYPE.DISASTER.name:
+            return self
+        for field in HAZARD_FIELDS:
+            if getattr(self, field) is not None:
+                raise ValueError(f"{field}: Hazard intensity is recorded for disaster events only.")
+        return self
 
     @model_validator(mode="after")
     def _validate_dates(self):

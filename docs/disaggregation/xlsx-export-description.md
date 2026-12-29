@@ -43,6 +43,12 @@ This endpoint provides quality-controlled, annually validated data on internal d
 | Locations accuracy            | This field indicates the estimated precision of the reported locations. It serves as a clue to the likely administrative unit level (e.g. country, state, district) used for reporting. |
 | Locations type                | This field specifies the type of displacement location within a reported event. It can indicate:<br>- **Origin:** The place where people were displaced from.<br>- **Destination:** The location where displaced people arrived.<br>- **Both:** In some cases, both origin and destination information might be included.<br>It's crucial to note that different locations reported for a single figure may pertain to both the origin and destination of displacement incidents. This distinction is particularly salient in geospatial analysis, where Geographic Information System (GIS) software may interpret these multi-point entities as singular data points, potentially resulting in inadvertent double-counting of figures. To mitigate this issue, it is recommended to preprocess the dataset prior to GIS analysis to ensure accurate representation and avoid duplication of figures. |
 | Displacement occurred         | This field contains values that represent if preventive evacuations were reported. These evacuations are the result of existing early warning systems. |
+| Hazard intensity value        | The measured strength of the hazard as a number, such as an earthquake magnitude of 7.8 or a wind speed of 185. |
+| Hazard intensity unit         | The unit of the intensity value, such as M, km/h or knots. |
+| Hazard source name            | The name of the provider that supplied the event record, such as EM-DAT, GLIDE, GDACS or IFRC. |
+| Hazard footprint URL          | A link to the file or API that holds the hazard's spatial footprint, which is the area the hazard affected. |
+| Hazard footprint ID           | The identifier that links the event to its geolocation or footprint record in the geographic table. |
+| Hazard footprint geometry type | The shape type of the footprint geometry. |
 
 This dataset provides contextual information and analysis documented by IDMC analysts. It captures flags related to methodology, caveats, sources, and challenges identified for each metric, reporting year, and country.
 
