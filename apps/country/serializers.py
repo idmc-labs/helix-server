@@ -39,14 +39,14 @@ class HouseholdSizeSerializer(MetaInformationSerializerMixin, serializers.ModelS
         )
         # gap_filling_method is calculated in create(), so it is not taken from the input
         read_only_fields = ("is_active", "gap_filling_method")
+        # replace_active archives the active value before inserting the new one, so the unique
+        # constraint on active values must not refuse a correction here
+        validators = []
 
     def create(self, validated_data):
         country = validated_data["country"]
         year = validated_data["year"]
-        active_records = list(HouseholdSize.objects.filter(country=country, year=year, is_active=True).order_by("-id"))
-        latest_active_record = None
-        if active_records:
-            latest_active_record = active_records[0]
+        active_record = HouseholdSize.objects.filter(country=country, year=year, is_active=True).first()
 
         # The input is the whole value: a field that is not sent is stored as empty
         data = {field: validated_data.get(field) for field in HouseholdSize.DATA_FIELDS}
@@ -59,8 +59,8 @@ class HouseholdSizeSerializer(MetaInformationSerializerMixin, serializers.ModelS
             data["gap_filling_method"] = None
 
         # Same as update_ahhs, don't create a new value if nothing has changed
-        if len(active_records) == 1 and latest_active_record.has_same_data(data):
-            return latest_active_record
+        if active_record and active_record.has_same_data(data):
+            return active_record
 
         user = self.context["request"].user
         return HouseholdSize.replace_active(
@@ -81,3 +81,5 @@ class HouseholdSizeCliImportSerializer(serializers.ModelSerializer):
     class Meta:
         model = HouseholdSize
         fields = "__all__"
+        # Same as HouseholdSizeSerializer: replace_active archives the active value first
+        validators = []

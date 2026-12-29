@@ -307,26 +307,6 @@ class TestUpdateAhhsCommand(HelixTestCase):
         with self.assertRaises(CommandError):
             call_command("update_ahhs", csv_path, year=self.YEAR, figure_update_mode="numbers_and_note")
 
-    def test_dirty_duplicate_active_records_are_all_replaced(self):
-        # A second active record for the same country/year makes the set "dirty"; the
-        # unchanged-skip only trusts a lone active record, so both must be deactivated.
-        HouseholdSizeFactory.create(
-            country=self.country,
-            year=self.YEAR,
-            size=9.0,
-            is_active=True,
-            reference_date=date(self.YEAR, 1, 1),
-            gap_filling_method=HouseholdSize.GAP_FILLING_METHOD.EXACT_YEAR,
-        )
-        csv_path = self._write_csv([self._default_row(ahhs="7")])
-        call_command("update_ahhs", csv_path, year=self.YEAR, figure_update_mode="none")
-
-        active = self._active_hhs_qs()
-        self.assertEqual(active.count(), 1)
-        self.assertEqual(active.get().size, 7.0)
-        # Two previous actives deactivated + one freshly created.
-        self.assertEqual(HouseholdSize.objects.filter(country=self.country, year=self.YEAR).count(), 3)
-
     def test_zero_ahhs_leaves_figure_untouched(self):
         # A zero AHHS is a legitimate import (some regions lack permanent residence),
         # but it must never rewrite figures to zero.

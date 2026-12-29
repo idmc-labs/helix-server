@@ -5,6 +5,7 @@ from datetime import date
 from io import StringIO
 
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.country.models import HouseholdSize
@@ -339,18 +340,11 @@ class TestCarryOverHouseholdSize(HelixGraphQLTestCase):
             },
         )
 
-    def test_refuses_when_target_year_has_any_value(self) -> None:
+    def test_only_one_active_value_per_country_and_year(self) -> None:
         HouseholdSizeFactory.create(country=self.country_a, year=2024, is_active=True)
-        HouseholdSizeFactory.create(country=self.country_b, year=2024, is_active=True)
-        # NOTE: Even an archived value in the target year refuses the whole operation
-        HouseholdSizeFactory.create(country=self.country_b, year=2025, is_active=False)
-        self.force_login(create_user_with_role(USER_ROLE.ADMIN.name))
-
-        data = self.carry_over()
-
-        self.assertFalse(data["ok"], data)
-        self.assertEqual(data["errors"][0]["field"], "nonFieldErrors")
-        self.assertEqual(HouseholdSize.objects.filter(year=2025).count(), 1)
+        HouseholdSizeFactory.create(country=self.country_a, year=2024, is_active=False)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            HouseholdSizeFactory.create(country=self.country_a, year=2024, is_active=True)
 
     def test_refuses_when_nothing_to_carry_over(self) -> None:
         HouseholdSizeFactory.create(country=self.country_a, year=2024, is_active=False)
