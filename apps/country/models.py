@@ -5,8 +5,8 @@ from datetime import datetime
 from django.contrib.postgres.aggregates.general import StringAgg
 from django.contrib.postgres.fields import ArrayField
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
-from django.db.models import Count, Exists, OuterRef, Subquery
+from django.db import models, transaction
+from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
 from django.db.models.query import QuerySet
 from django.db.models.sql.constants import LOUTER
 from django.utils import timezone
@@ -716,10 +716,115 @@ class HouseholdSize(ArchiveAbstractModel, MetaInformationAbstractModel):
     reference_date = models.DateField(verbose_name=_("Reference date"), blank=True, null=True)
     gap_filling_method = enum.EnumField(GAP_FILLING_METHOD, verbose_name=_("Gap filling method"), blank=True, null=True)
 
+    # Fields used to check if a new AHHS value is different from the active one.
+    # Meta fields like created_at, modified_at, created_by, last_modified_by and is_active are not compared.
+    DATA_FIELDS = (
+        "size",
+        "reference_date",
+        "gap_filling_method",
+        "data_source_category",
+        "source",
+        "source_link",
+        "notes",
+    )
+
     country_id: int
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["country", "year"],
+                condition=Q(is_active=True),
+                name="unique_active_household_size_per_country_year",
+            ),
+        ]
 
     def __str__(self):
         return f"PK:{self.pk}-Country-ID:{self.country_id}-Year:{self.year}"
+
+    @classmethod
+    def calculate_gap_filling_method(cls, year, reference_year):
+        if year == reference_year:
+            return cls.GAP_FILLING_METHOD.EXACT_YEAR
+        if year < reference_year:
+            return cls.GAP_FILLING_METHOD.BACKWARD_FILLING
+        return cls.GAP_FILLING_METHOD.FORWARD_FILLING
+
+    @staticmethod
+    def _normalize_for_comparison(value):
+        if value is None:
+            return ""
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    def has_same_data(self, data):
+        for field in self.DATA_FIELDS:
+            old_value = self._normalize_for_comparison(getattr(self, field))
+            new_value = self._normalize_for_comparison(data.get(field))
+            if old_value != new_value:
+                return False
+        return True
+
+    @classmethod
+    @transaction.atomic
+    def replace_active(cls, country, year, **fields):
+        """
+        Archive the active household size of the country and year, and create a new active one.
+        We never update a household size directly, so the old values are kept as history.
+        This is used by both the household size mutation and the update_ahhs command.
+        """
+        # Lock the country so that two requests at the same time can't create two active values
+        Country.objects.select_for_update().filter(pk=country.pk).first()
+        old_active_values = cls.objects.filter(country=country, year=year, is_active=True)
+        old_active_values.update(is_active=False)
+
+        fields["country"] = country
+        fields["year"] = year
+        fields["is_active"] = True
+        return cls.objects.create(**fields)
+
+    class CarryOverRefused(Exception):
+        pass
+
+    @classmethod
+    @transaction.atomic
+    def carry_over(cls, *, user: User) -> typing.List["HouseholdSize"]:
+        """
+        Copy the active values of the latest year that has any (source year) into the year after it (target year).
+        A country with no value in the source year gets no value.
+        The target year has no active value, because the source year is the latest year with one.
+        NOTE: Refuses when the target year is more than one year after the current year, so years are carried
+        one at a time.
+        gap_filling_method is derived from target_year and reference_date, the same as the update_ahhs command.
+        """
+        # NOTE: Lock every country so a concurrent carry-over or edit can't add a value between
+        # finding the source year and the insert (replace_active takes the same lock)
+        list(Country.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
+        source_year = cls.objects.filter(is_active=True).aggregate(year=Max("year"))["year"]
+        if source_year is None:
+            raise cls.CarryOverRefused("There are no household size values to carry over.")
+        target_year = source_year + 1
+        if target_year > timezone.now().year + 1:
+            raise cls.CarryOverRefused(f"Year {target_year} is more than one year after the current year.")
+
+        latest_values = cls.objects.filter(year=source_year, is_active=True)
+        carried_values = [
+            cls(
+                **{field: getattr(value, field) for field in cls.DATA_FIELDS},
+                country_id=value.country_id,
+                year=target_year,
+                is_active=True,
+                created_by=user,
+                last_modified_by=user,
+            )
+            for value in latest_values
+        ]
+        for value in carried_values:
+            value.gap_filling_method = (
+                cls.calculate_gap_filling_method(target_year, value.reference_date.year) if value.reference_date else None
+            )
+        return cls.objects.bulk_create(carried_values)
 
     @classmethod
     def get_excel_sheets_data(cls, user_id, filters):
