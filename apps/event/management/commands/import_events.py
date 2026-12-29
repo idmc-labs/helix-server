@@ -24,8 +24,7 @@ class Command(BaseImportCommand):
     update_only = True
 
     # Event codes are nested rows, and crisis and actor have no unique name to type in a cell.
-    # The disaster category, sub category and type are set from the disaster sub type.
-    EXTRA_EXCLUDED_FIELDS = frozenset({"event_codes", "crisis", "actor", "disaster_sub_category"})
+    EXTRA_EXCLUDED_FIELDS = frozenset({"event_codes", "crisis", "actor"})
 
     # A row fills the sub type that matches its cause; the serializer clears the other two.
     lookups = [
