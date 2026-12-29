@@ -11,6 +11,7 @@ from apps.entry.views import (
 from apps.gidd.views import (
     ConflictViewSet,
     CountryViewSet,
+    DisaggregationListViewSet,
     DisaggregationViewSet,
     DisasterViewSet,
     DisplacementDataViewSet,
@@ -28,6 +29,7 @@ router.register("conflicts", ConflictViewSet, "conflicts-view")
 router.register("disasters", DisasterViewSet, "diasters-view")
 router.register("displacements", DisplacementDataViewSet, "displacements-view")
 router.register("public-figure-analyses", PublicFigureAnalysisViewSet, "public-figure-analysis-view-set")
+router.register("disaggregations", DisaggregationListViewSet, "disaggregations-view")
 
 urlpatterns = [
     path(

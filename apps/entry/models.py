@@ -1869,6 +1869,11 @@ class ExternalApiDump(models.Model):
             "gidd-disaggregation-export-xlsx-rest",
             _("/external-api/gidd/disaggregations/disaggregation-export/"),
         )
+        # Usage is counted per member, so the list and the two exports above each have their own.
+        GIDD_DISAGGREGATION_REST = (
+            "gidd-disaggregation-rest",
+            _("/external-api/gidd/disaggregations/"),
+        )
 
         # No query resolves to these: the labels name fields the GraphQL schema does not define.
         # They are `TextChoices` values already written into `api_type` columns, so the rows
@@ -2186,6 +2191,16 @@ class ExternalApiDump(models.Model):
             example_request=(
                 lambda request, client_code: request.build_absolute_uri(
                     ExternalApiDump.ExternalApiType.GIDD_DISAGGREGATION_EXPORT_EXCEL.label + f"?client_id={client_code}"
+                )
+            ),
+        ),
+        ExternalApiType.GIDD_DISAGGREGATION_REST: Metadata(
+            response_type="REST - JSON",
+            usage="External",
+            description="Paged list of disaggregated figures",
+            example_request=(
+                lambda request, client_code: request.build_absolute_uri(
+                    ExternalApiDump.ExternalApiType.GIDD_DISAGGREGATION_REST.label + f"?client_id={client_code}"
                 )
             ),
         ),

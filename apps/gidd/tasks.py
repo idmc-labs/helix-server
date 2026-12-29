@@ -522,9 +522,8 @@ def update_gidd_event_and_gidd_figure_data():
                 locations_pcode=Coalesce(locations_cte.col.pcodes, empty_char_array()),
                 locations_pcode_accuracy=Coalesce(locations_cte.col.pcode_accuracies, empty_int_array()),
                 locations_pcode_source=Coalesce(locations_cte.col.pcode_sources, empty_char_array()),
-                # violence_id / violence_sub_type_id stay NULL: the previous
-                # pipeline fetched them but never wrote them (only the *_name
-                # copies below).
+                violence_id=F("violence_id"),
+                violence_sub_type_id=F("violence_sub_type_id"),
                 disaster_category_id=F("disaster_category_id"),
                 disaster_sub_category_id=F("disaster_sub_category_id"),
                 disaster_type_id=F("disaster_type_id"),

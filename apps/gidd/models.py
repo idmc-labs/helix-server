@@ -604,6 +604,14 @@ class GiddFigure(MetaInformationAbstractModel):
     other_sub_type_name = models.CharField(max_length=256, blank=True, null=True)
     osv_sub_type_name = models.CharField(max_length=256, blank=True, null=True)
 
+    class Meta:
+        # The sort keys of the disaggregation list, which publishes `figure_raw_id` as `id`.
+        indexes = [
+            models.Index(fields=["iso3"]),
+            models.Index(fields=["year"]),
+            models.Index(fields=["figure_raw_id"]),
+        ]
+
     def __str__(self):
         return self.iso3
 

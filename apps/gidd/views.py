@@ -47,6 +47,7 @@ from .paginations import GiddLimitOffsetPagination
 from .readme_revisions import historical_revisions_block
 from .rest_filters import (
     DisaggregationFilterSet,
+    DisaggregationListFilterSet,
     DisaggregationPublicFigureAnalysisFilterSet,
     IdpsSaddEstimateFilter,
     PublicFigureAnalysisFilterSet,
@@ -57,6 +58,7 @@ from .rest_filters import (
 from .serializers import (
     ConflictSerializer,
     CountrySerializer,
+    DisaggregationSerializer,
     DisasterSerializer,
     DisplacementDataSerializer,
     PublicFigureAnalysisSerializer,
@@ -146,8 +148,8 @@ class GiddOrderingFilter(filters.OrderingFilter):
     OFFSET paging over a sort with ties has no stable page boundary, so a row can repeat or be
     skipped across requests.
 
-    TODO: index the sortable columns. None carries an index today, and these endpoints are
-    unauthenticated, so a deep page pays a full sort.
+    TODO: index the sortable columns. Only `GiddFigure` carries indexes for them, and these endpoints
+    are unauthenticated, so a deep page pays a full sort.
     """
 
     def filter_queryset(self, request, queryset, view):
@@ -202,6 +204,9 @@ class GiddOrderingFilter(filters.OrderingFilter):
                 if source not in queryset.query.annotations:
                     continue
             mapping.setdefault(term, source)
+        allowed = getattr(view, "ordering_fields", None)
+        if allowed is not None:
+            mapping = {term: source for term, source in mapping.items() if term in allowed}
         return mapping
 
     def remove_invalid_fields(self, queryset, fields, view, request):
@@ -248,8 +253,9 @@ class GiddOrderingFilter(filters.OrderingFilter):
         return parameters
 
 
-# `ordering_fields` stays unset so the keys come from the serializer: "__all__" would admit every
-# model column, including internal ones like `event_raw_id` that no response carries.
+# The sort keys come from the serializer. A viewset can narrow them with `ordering_fields`, but never
+# with "__all__": it would admit every model column, including internal ones like `event_raw_id` that
+# no response carries.
 # `SearchFilter` is absent: no GIDD viewset defines `search_fields`, so it returned the queryset
 # untouched while still publishing `search` in the schema.
 GIDD_LIST_FILTER_BACKENDS = (DjangoFilterBackend, GiddOrderingFilter)
@@ -985,6 +991,16 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
         )
 
 
+def _event_main_trigger_annotation():
+    """The event's defining typology, keyed by its cause."""
+    return Case(
+        When(gidd_event__cause=Crisis.CRISIS_TYPE.CONFLICT, then=F("gidd_event__violence__name")),
+        When(gidd_event__cause=Crisis.CRISIS_TYPE.DISASTER, then=F("gidd_event__disaster_sub_type__name")),
+        When(gidd_event__cause=Crisis.CRISIS_TYPE.OTHER, then=F("gidd_event__other_sub_type__name")),
+        output_field=models.CharField(),
+    )
+
+
 # Only the columns the disaggregation exports read — `.values()` skips model
 # hydration and the wide unused columns (calculation_logic, source_excerpt, ...).
 DISAGGREGATION_EXPORT_VALUES = (
@@ -1132,12 +1148,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
             return [format_coordinate(x) for x in coordinates]
 
         qs = qs.exclude(Q(locations_coordinates__isnull=True) | Q(locations_coordinates=[])).annotate(
-            event_main_trigger=Case(
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.CONFLICT, then=F("gidd_event__violence__name")),
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.DISASTER, then=F("gidd_event__disaster_sub_type__name")),
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.OTHER, then=F("gidd_event__other_sub_type__name")),
-                output_field=models.CharField(),
-            ),
+            event_main_trigger=_event_main_trigger_annotation(),
         )
         now = timezone.now().strftime("%B %d, %Y")
 
@@ -1400,12 +1411,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
         qs = qs.filter(
             locations_coordinates__isnull=False,
         ).annotate(
-            event_main_trigger=Case(
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.CONFLICT, then=F("gidd_event__violence__name")),
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.DISASTER, then=F("gidd_event__disaster_sub_type__name")),
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.OTHER, then=F("gidd_event__other_sub_type__name")),
-                output_field=models.CharField(),
-            ),
+            event_main_trigger=_event_main_trigger_annotation(),
         )
 
         for item in qs.values(*DISAGGREGATION_EXPORT_VALUES).iterator(chunk_size=2000):
@@ -1569,6 +1575,37 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                 "ResponseContentDisposition": f"attachment; filename={filename}.xlsx",
                 "ResponseContentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             },
+        )
+
+
+@extend_schema_view(
+    list=extend_schema(
+        description=Path("docs/disaggregation/list-description.md").read_text(),
+        responses=DisaggregationSerializer(many=True),
+        tags=["GIDD"],
+    ),
+)
+class DisaggregationListViewSet(ListOnlyViewSetMixin):
+    serializer_class = DisaggregationSerializer
+    filterset_class = DisaggregationListFilterSet
+    pagination_class = GiddLimitOffsetPagination
+    # A browser would get an HTML page, and count the request twice.
+    renderer_classes = [renderers.JSONRenderer]
+    # Only the indexed columns.
+    ordering_fields = ("id", "iso3", "year")
+
+    def get_queryset(self):
+        track_gidd(
+            self.request.GET.get("client_id"),
+            ExternalApiDump.ExternalApiType.GIDD_DISAGGREGATION_REST,
+            viewset=self,
+        )
+        return (
+            GiddFigure.objects.select_related("gidd_event")
+            # Long text the list does not return, left out of the sort.
+            .defer("source_excerpt", "calculation_logic", "excerpt_idu", "entry_name")
+            .annotate(event_main_trigger=_event_main_trigger_annotation())
+            .order_by("iso3", "year", "id")
         )
 
 
