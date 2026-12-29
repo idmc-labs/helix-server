@@ -8,7 +8,7 @@ from openpyxl import Workbook, load_workbook
 
 from apps.crisis.models import Crisis
 from apps.event.management.commands.import_events import Command as ImportEventsCommand
-from apps.event.models import Event, OtherSubType
+from apps.event.models import ContextOfViolence, Event, OsvSubType, OtherSubType
 from utils.factories import (
     CountryFactory,
     DisasterSubTypeFactory,
@@ -56,10 +56,13 @@ class TestImportEventsCommand(HelixTestCase):
             "violence_sub_type",
             "disaster_sub_type",
             "other_sub_type",
+            "osv_sub_type",
+            "context_of_violence",
+            "countries",
             "hazard_intensity_value",
         ):
             self.assertIn(field, columns)
-        for field in ("event_codes", "countries", "context_of_violence", "crisis", "actor"):
+        for field in ("event_codes", "crisis", "actor", "disaster_sub_category"):
             self.assertNotIn(field, columns)
 
     # ----- sub types by name -----
@@ -125,6 +128,30 @@ class TestImportEventsCommand(HelixTestCase):
         self.assertIn("No Such Sub Type", out.getvalue())
         event.refresh_from_db()
         self.assertEqual(event.disaster_sub_type, original)
+
+    def test_countries_by_iso3(self):
+        event = self._event(event_type=Crisis.CRISIS_TYPE.DISASTER)
+        india = CountryFactory.create(iso3="IND", iso2="IN")
+
+        path = write_sheet(["id", "countries"], [{"id": event.id, "countries": "NPL;IND"}])
+        call_command("import_events", path)
+
+        self.assertEqual(set(event.countries.all()), {self.country, india})
+
+    def test_conflict_fields_by_name(self):
+        event = self._event(event_type=Crisis.CRISIS_TYPE.CONFLICT)
+        osv = OsvSubType.objects.create(name="OSV XYZ")
+        context = ContextOfViolence.objects.create(name="Context XYZ")
+
+        path = write_sheet(
+            ["id", "osv_sub_type", "context_of_violence"],
+            [{"id": event.id, "osv_sub_type": "OSV XYZ", "context_of_violence": "Context XYZ"}],
+        )
+        call_command("import_events", path)
+
+        event.refresh_from_db()
+        self.assertEqual(event.osv_sub_type, osv)
+        self.assertEqual(list(event.context_of_violence.all()), [context])
 
     # ----- template -----
 
