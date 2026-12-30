@@ -394,6 +394,10 @@ DISAGGREGATION_FIELD_ROWS: Rows = [
     ["Hazard intensity unit: The unit of the intensity value, such as M, km/h or knots."],
     ["Hazard source name: The name of the provider that supplied the event record, such as EM-DAT, GLIDE, GDACS or IFRC."],
     [
+        "Hazard source event ID: The provider's own identifier for the event, such as 2016-0389-CHN. It links the "
+        "record back to the original source."
+    ],
+    [
         "Hazard footprint URL: A link to the file or API that holds the hazard's spatial footprint, which is the "
         "area the hazard affected."
     ],
