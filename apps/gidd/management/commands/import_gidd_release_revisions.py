@@ -60,4 +60,8 @@ class Command(BaseImportCommand):
         ]
 
     def column_notes(self):
-        return {**super().column_notes(), "iso3": "ISO3 code of a country in Helix, e.g. NPL"}
+        return {
+            **super().column_notes(),
+            "iso3": "ISO3 code of a country in Helix, e.g. NPL",
+            "year": "1900 to the current year",
+        }

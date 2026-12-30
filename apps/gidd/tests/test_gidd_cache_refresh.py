@@ -123,10 +123,10 @@ class TestGiddCacheRefresh(HelixGraphQLTestCase):
     def _update_release(self, release=None, **data):
         return self._mutate(RELEASE_UPDATE_MUTATION, {"data": {"id": (release or self.release).id, **data}})
 
-    def _save_revisions(self, release=None):
-        file = io.BytesIO(make_sheet([{"iso3": "NPL", "year": 2019, "cause": "CONFLICT", "category": "IDPS"}]))
+    def _save_revisions(self, release=None, iso3="NPL", **variables):
+        file = io.BytesIO(make_sheet([{"iso3": iso3, "year": 2019, "cause": "CONFLICT", "category": "IDPS"}]))
         file.name = "revisions.xlsx"
-        variables = {"releaseId": (release or self.release).id, "file": None}
+        variables.update(releaseId=(release or self.release).id, file=None)
         with self.captureOnCommitCallbacks(execute=True):
             response = self._client.post(
                 "/graphql",
@@ -163,6 +163,11 @@ class TestGiddCacheRefresh(HelixGraphQLTestCase):
         self.assertIn("\t2019\tConflict\tIDPs", readme)
         self.assertNotIn("\t2023\tDisaster", readme)
 
+    def test_live_release_revision_save_with_a_note(self):
+        self.assertNotIn("Uploaded note", self._download())
+        self.assertTrue(self._save_revisions(revisionNote="Uploaded note")["ok"])
+        self.assertIn("Uploaded note", self._download())
+
     def test_visibility_change(self):
         make_release(
             version="old-release",
@@ -194,6 +199,7 @@ class TestGiddCacheRefresh(HelixGraphQLTestCase):
             self.assertTrue(self._update_release(draft, citation="Draft citation")["ok"])
             self.assertTrue(self._save_revisions(draft)["ok"])
             self.assertFalse(self._update_release(citation="")["ok"])
+            self.assertFalse(self._save_revisions(iso3="XXX")["ok"])
             delay.assert_not_called()
             self.assertTrue(self._update_release(citation="New citation")["ok"])
             delay.assert_called_once_with(clear=True)

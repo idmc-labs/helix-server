@@ -9,6 +9,8 @@ carries the same text as a single string; `rows_to_text` renders the row form fo
 import datetime
 import typing
 
+from openpyxl.cell import WriteOnlyCell
+
 from apps.gidd.models import GiddRelease
 from utils.common import get_valid_xml_string
 
@@ -132,6 +134,23 @@ def authored_text(text: typing.Optional[str]) -> str:
     openpyxl raises on them, so one pasted into a release would break every export.
     """
     return get_valid_xml_string(text, escape=False).strip()
+
+
+def append_rows(worksheet, rows: Rows) -> None:
+    """Append README rows to a write-only sheet as plain text.
+
+    openpyxl stores a string starting with "=" as a formula, so a note such as "=== New ===" would
+    open as an error, and "=HYPERLINK(...)" as a live link in a public file.
+    """
+    for row in rows:
+        cells = []
+        for value in row:
+            if isinstance(value, str) and value.startswith("="):
+                cell = WriteOnlyCell(worksheet, value=value)
+                cell.data_type = "s"
+                value = cell
+            cells.append(value)
+        worksheet.append(cells)
 
 
 def preamble_block(

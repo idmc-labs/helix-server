@@ -52,7 +52,8 @@ def _readme_lines(workbook):
     buffer = io.BytesIO()
     workbook.save(buffer)
     buffer.seek(0)
-    loaded = openpyxl.load_workbook(buffer, read_only=True)
+    # data_only: a cell stored as a formula reads as blank, so text that became one goes missing.
+    loaded = openpyxl.load_workbook(buffer, read_only=True, data_only=True)
     lines = [
         COLUMN_SEPARATOR.join("" if cell is None else str(cell) for cell in row) if row else ""
         for row in loaded["README"].values
@@ -290,6 +291,14 @@ class TestReadmeFromReleases(GiddReadmeTestCase):
         self.assertEqual(self._changelog()[0][2], "AB")
 
     # --- revision rounds --------------------------------------------------------------------
+
+    def test_release_text_is_never_a_formula(self):
+        note, changelog = '=HYPERLINK("http://example.invalid", "note")', "=== New data ==="
+        GiddRelease.objects.filter(is_live=True).update(revision_note=note, notes=changelog)
+        self.build_readmes()
+        for lines in (self.displacement, self.disaster, self.disaggregation, self.geojson):
+            self.assertIn(note, lines)
+        self.assertTrue(any(line.endswith(changelog) for line in self.displacement))
 
     def test_every_published_row_is_kept_in_order(self):
         # REVISIONS holds the rows as they were published before the exports read the database.

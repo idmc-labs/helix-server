@@ -12,7 +12,8 @@ import re
 import tempfile
 import zipfile
 
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
+from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 from openpyxl.chart import BarChart
 
@@ -20,6 +21,7 @@ from apps.crisis.models import Crisis
 from apps.entry.models import Figure
 from apps.gidd.models import GiddRelease, GiddReleaseRevision, StatusLog
 from apps.gidd.revision_import import MAX_ROWS
+from apps.gidd.serializers import RELEASE_TEXT_MAX_LENGTH
 from apps.gidd.tests.test_gidd_release_mutations import make_release
 from apps.gidd.tests.test_release_edit_window import make_live, make_log
 from apps.users.enums import USER_ROLE
@@ -288,6 +290,75 @@ class TestSaveGiddReleaseRevisions(HelixGraphQLTestCase):
         self.assertIn("year", str(errors["7"]))
         self.assertEqual(self._ids(), [existing.id])
 
+    def test_the_data_sheet_is_never_guessed(self):
+        existing = self._revision()
+        self.force_login(self.admin)
+        for name, ok in (("Data", True), ("data", True), (" DATA ", True), ("Rows", False)):
+            with self.subTest(name):
+                workbook = load_workbook(io.BytesIO(make_sheet([self._row(year=2020)])))
+                sheet = workbook["Data"]
+                sheet.title = "Renamed"  # openpyxl numbers a title that differs from the current one only in case.
+                sheet.title = name
+                # An older copy in the same shape, left open when the file was saved.
+                old = workbook.create_sheet("Old")
+                for row in (COLUMNS, ("NPL", 2011, "CONFLICT", "IDPS")):
+                    old.append(row)
+                workbook.active = 1
+                buffer = io.BytesIO()
+                workbook.save(buffer)
+                result = self._save_file(buffer.getvalue())
+                self.assertEqual(result["ok"], ok, result)
+                if ok:
+                    self.assertEqual([row["year"] for row in result["result"]], [2020])
+                    existing = self.release.revisions.get()
+                else:
+                    self.assertIn("No sheet is named 'Data'", result["errors"][0]["messages"])
+                    self.assertEqual(self._ids(), [existing.id])
+
+    def test_several_sheets_named_like_data_are_refused(self):
+        self.force_login(self.admin)
+        workbook = Workbook()
+        workbook.active.title = "data"
+        workbook.create_sheet("DATA ")
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+        result = self._save_file(buffer.getvalue())
+        self.assertFalse(result["ok"])
+        self.assertIn("Several sheets are named like 'Data'", result["errors"][0]["messages"])
+
+    def test_an_iso3_shared_by_two_countries_is_refused(self):
+        CountryFactory.create(iso3="npl")
+        self.force_login(self.admin)
+        content = self._save([self._row(iso3="NPL")])
+        self.assertFalse(content["ok"])
+        self.assertIn("Several countries", str(self._row_errors(content)["2"]))
+        self.assertTrue(self._save([self._row(iso3="AFG")])["ok"])
+
+    def test_text_too_long_for_an_excel_cell_is_refused(self):
+        self.force_login(self.admin)
+        for length, ok in ((RELEASE_TEXT_MAX_LENGTH, True), (RELEASE_TEXT_MAX_LENGTH + 1, False)):
+            with self.subTest(length):
+                self.assertEqual(self._save([self._row()], revisionNote="x" * length)["ok"], ok)
+                for field in ("notes", "citation", "revisionNote"):
+                    response = self.query(
+                        RELEASE_UPDATE_MUTATION, variables={"data": {"id": self.release.id, field: "x" * length}}
+                    )
+                    self.assertEqual(response.json()["data"]["updateGiddRelease"]["ok"], ok, field)
+
+    def test_a_template_path_that_cannot_be_written_is_a_command_error(self):
+        with self.assertRaisesMessage(CommandError, "Could not write the template"):
+            call_command("import_gidd_release_revisions", make_template="/no/such/folder/revisions.xlsx")
+
+    def test_impossible_years_are_refused(self):
+        self.force_login(self.admin)
+        this_year = timezone.now().year
+        for year in (0, -2023, 1899, this_year + 1, 20233):
+            with self.subTest(year):
+                content = self._save([self._row(year=year)])
+                self.assertFalse(content["ok"])
+                self.assertIn("The year must be between", str(self._row_errors(content)["2"]))
+        self.assertTrue(self._save([self._row(year=1900), self._row(year=this_year)])["ok"])
+
     def test_stored_enum_numbers_are_refused(self):
         existing = self._revision()
         self.force_login(self.admin)
@@ -310,7 +381,15 @@ class TestSaveGiddReleaseRevisions(HelixGraphQLTestCase):
 
     def test_file_over_the_row_limit_is_refused(self):
         self.force_login(self.admin)
-        rows = [self._row(year=1 + i) for i in range(MAX_ROWS + 1)]
+        countries = [CountryFactory.create(iso3=f"X{i:02}").iso3 for i in range(26)]
+        rows = [
+            self._row(iso3=iso3, year=year, cause=cause, category=category)
+            for iso3 in countries
+            for year in range(1920, 2020)
+            for cause in ("CONFLICT", "DISASTER")
+            for category in ("IDPS", "NEW_DISPLACEMENT")
+        ][: MAX_ROWS + 1]
+        self.assertEqual(len(rows), MAX_ROWS + 1)
         content = self._save(rows)
         self.assertFalse(content["ok"])
         self.assertEqual([error["field"] for error in content["errors"]], ["file"])

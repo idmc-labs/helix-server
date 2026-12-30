@@ -474,8 +474,7 @@ class DisasterViewSet(ListOnlyViewSetMixin):
             ),
         ]
 
-        for item in readme_text_3:
-            ws2.append(item)
+        readme_blocks.append_rows(ws2, readme_text_3)
         return wb
 
     @extend_schema(
@@ -873,12 +872,10 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
 
         readme_text_6 = historical_revisions_block(context_tab="2_Context_Displacement_data")
         ws4.append([])
-        for item in readme_text_6:
-            ws4.append(item)
+        readme_blocks.append_rows(ws4, readme_text_6)
 
         ws4.append([])
-        for item in readme_blocks.changelog_block():
-            ws4.append(item)
+        readme_blocks.append_rows(ws4, readme_blocks.changelog_block())
 
         return wb
 
@@ -1331,8 +1328,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
             *historical_revisions_block(context_tab="2_Context_Displacement_data"),
         ]
 
-        for item in data_description_3:
-            ws3.append(item)
+        readme_blocks.append_rows(ws3, data_description_3)
 
         qs = qs.filter(
             locations_coordinates__isnull=False,
