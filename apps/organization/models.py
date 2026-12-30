@@ -93,6 +93,7 @@ class Organization(MetaInformationArchiveAbstractModel, SoftDeleteModel, models.
             "modified_at",
             "name",
             "organization_kind__name",
+            "organization_kind__source_type__level",
             "organization_kind__source_type__name",
             "short_name",
         }
