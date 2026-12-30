@@ -57,6 +57,11 @@ python manage.py update_pre_2016_gidd_data.py old_conflict_data.csv old_disaster
 python manage.py update_idps_sadd_estimates idps_sadd_estimates.csv
 ```
 
+### Generate the GIDD release revision template
+```bash
+python manage.py import_gidd_release_revisions --make-template revisions.xlsx
+```
+
 ### Setup S3 buckets
 
 This will create appropriate buckets with required policies based on the `.env`.

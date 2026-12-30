@@ -2,18 +2,19 @@ import graphene
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils.translation import gettext
+from graphene_file_upload.scalars import Upload
 
 from apps.contrib.models import ExcelDownload
 from apps.contrib.mutations import ExportBaseMutation
 from utils.error_types import CustomErrorType, mutation_is_not_valid
-from utils.mutation import BulkUpdateMutation, generate_input_type_for_serializer
+from utils.mutation import generate_input_type_for_serializer
 from utils.permissions import PERMISSION_DENIED_MESSAGE, is_authenticated, permission_checker
 
 from .filters import UpdatedDisplacementExportFilterDataInputType
-from .models import GiddRelease, GiddReleaseRevision
+from .models import GiddRelease
+from .revision_import import RevisionFileError, read_revision_rows
 from .schema import GiddReleaseMetadataType, GiddReleaseRevisionType, GiddReleaseType, GiddStatusLogType
 from .serializers import (
-    GiddReleaseRevisionSerializer,
     GiddReleaseRevisionsSaveSerializer,
     GiddReleaseSerializer,
     GiddReleaseUpdateSerializer,
@@ -146,46 +147,39 @@ class UpdateGiddRelease(graphene.Mutation):
         return UpdateGiddRelease(result=instance, errors=None, ok=True)
 
 
-GiddReleaseRevisionInputType = generate_input_type_for_serializer(
-    "GiddReleaseRevisionInputType",
-    GiddReleaseRevisionSerializer,
-)
+class SaveGiddReleaseRevisions(graphene.Mutation):
+    """Replace a release's whole revision table with the rows of an uploaded .xlsx sheet."""
 
-
-class SaveGiddReleaseRevisions(BulkUpdateMutation):
-    """A release's whole revision table (add, edit and delete in one save)."""
-
-    class Arguments(BulkUpdateMutation.Arguments):
+    class Arguments:
         release_id = graphene.ID(required=True)
-        items = graphene.List(graphene.NonNull(GiddReleaseRevisionInputType), required=True)
+        file = Upload(required=True)
+        revision_note = graphene.String()
 
-    model = GiddReleaseRevision
-    serializer_class = GiddReleaseRevisionsSaveSerializer  # type: ignore[assignment]
-    permissions = ["gidd.manage_release_gidd"]
-
+    errors = graphene.List(graphene.NonNull(CustomErrorType))
     ok = graphene.Boolean()
     result = graphene.List(graphene.NonNull(GiddReleaseRevisionType))
     # The rows the save replaced (ids kept, so a client can drop them).
     deleted_result = graphene.List(graphene.NonNull(GiddReleaseRevisionType))
 
     @staticmethod
-    def get_queryset():
-        return GiddReleaseRevision.objects.all()
+    @is_authenticated()
+    @permission_checker(["gidd.manage_release_gidd"])
+    def mutate(root, info, release_id, file, revision_note=None):
+        try:
+            rows = read_revision_rows(file)
+        except RevisionFileError as e:
+            return SaveGiddReleaseRevisions(errors=[dict(field="file", messages=str(e))], ok=False)
 
-    @classmethod
-    def mutate(cls, _, info, release_id, items):
-        if not info.context.user.has_perms(cls.permissions):
-            raise PermissionDenied(gettext(PERMISSION_DENIED_MESSAGE))
         with transaction.atomic():
-            serializer = cls.serializer_class(
-                data={"release": release_id, "revisions": items},
+            serializer = GiddReleaseRevisionsSaveSerializer(
+                data={"release": release_id, "revisions": rows, "revision_note": revision_note},
                 context={"request": info.context.request},
             )
             if errors := mutation_is_not_valid(serializer):
-                return cls(errors=errors, ok=False)
+                return SaveGiddReleaseRevisions(errors=errors, ok=False)
             deleted = list(serializer.validated_data["release"].revisions.order_by("pk"))
             revisions = serializer.save()
-        return cls(result=revisions, deleted_result=deleted, errors=None, ok=True)
+        return SaveGiddReleaseRevisions(result=revisions, deleted_result=deleted, errors=None, ok=True)
 
 
 class ExportGiddUpdatedDisplacements(ExportBaseMutation):

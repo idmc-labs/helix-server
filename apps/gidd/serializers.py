@@ -1,4 +1,5 @@
 from django.utils.translation import gettext
+from django_enumfield.contrib.drf import EnumField
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -399,21 +400,31 @@ def _revision_label(iso3, year, cause, category) -> str:
     return f"{iso3} {year} {Crisis.CRISIS_TYPE(cause).label} {Figure.FIGURE_CATEGORY_TYPES(category).label}"
 
 
+class EnumNameField(EnumField):
+    """An enum written by its member name only: EnumField would also take the stored number."""
+
+    def to_internal_value(self, data):
+        if not isinstance(data, str) or data not in self.enum.__members__:
+            self.fail("invalid_choice", input=data)
+        return self.enum[data].value
+
+
 class GiddReleaseRevisionSerializer(serializers.ModelSerializer):
     """One revised figure, by country ISO3. The release comes from the list serializer, never from the row.
 
-    `uuid` is the client's key for the row: it only labels this row's errors and is not stored.
+    These fields are also the columns of the revision sheet (template and upload).
     """
 
     CAUSES = (Crisis.CRISIS_TYPE.CONFLICT, Crisis.CRISIS_TYPE.DISASTER)
     CATEGORIES = (Figure.FIGURE_CATEGORY_TYPES.IDPS, Figure.FIGURE_CATEGORY_TYPES.NEW_DISPLACEMENT)
 
-    uuid = serializers.UUIDField(write_only=True)
     iso3 = serializers.CharField(write_only=True)
+    cause = EnumNameField(enum=Crisis.CRISIS_TYPE)
+    category = EnumNameField(enum=Figure.FIGURE_CATEGORY_TYPES)
 
     class Meta:
         model = GiddReleaseRevision
-        fields = ("uuid", "iso3", "year", "cause", "category")
+        fields = ("iso3", "year", "cause", "category")
 
     def _countries_by_iso3(self) -> dict:
         # Loaded once per save and shared by every row (the context is the root serializer's).
@@ -450,27 +461,17 @@ class GiddReleaseRevisionSerializer(serializers.ModelSerializer):
 
 
 class GiddReleaseRevisionsSaveSerializer(serializers.Serializer):
-    """The whole revision table of a release, as one set: add, edit and delete in one save.
+    """The whole revision table of a release, as one set, read from the uploaded sheet.
 
     Every row is validated before anything is written. save() then replaces the release's rows
     (delete all, bulk create). Call inside transaction.atomic(): the release is row-locked while
     the edit rule is checked.
     """
 
-    # A10.1.3: a save is refused when the list is longer than 3 x the number of countries.
-    MAX_ROWS_PER_COUNTRY = 3
-
     release = serializers.PrimaryKeyRelatedField(queryset=GiddRelease.objects.select_for_update())
-    revisions = GiddReleaseRevisionSerializer(many=True, allow_empty=True)
-
-    def to_internal_value(self, data):
-        # Checked before the rows, so an oversized list is refused without validating every row.
-        limit = self.MAX_ROWS_PER_COUNTRY * Country.objects.count()
-        if len(data.get("revisions") or []) > limit:
-            raise serializers.ValidationError(
-                {"revisions": [gettext("At most %(limit)s revisions can be saved.") % {"limit": limit}]}
-            )
-        return super().to_internal_value(data)
+    revisions = GiddReleaseRevisionSerializer(many=True, allow_empty=False)
+    # Blank keeps the release's current note.
+    revision_note = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
     def validate_release(self, release):
         if not release.can_edit_revisions():
@@ -516,5 +517,5 @@ class GiddReleaseRevisionsSaveSerializer(serializers.Serializer):
                 for revision in validated_data["revisions"]
             ]
         )
-        release.record_revision_edit(self.context["request"].user)
+        release.record_revision_edit(self.context["request"].user, note=validated_data.get("revision_note"))
         return revisions

@@ -898,10 +898,17 @@ class GiddRelease(MetaInformationAbstractModel):
         """
         return self.can_edit_metadata()
 
-    def record_revision_edit(self, user):
-        """Record who changed the revision table. Call inside the transaction that made the edit."""
+    def record_revision_edit(self, user, note=None):
+        """
+        Record who changed the revision table, and the note if one is given (blank keeps the current one).
+        Call inside the transaction that made the edit.
+        """
+        update_fields = ["last_modified_by", "modified_at"]
         self.last_modified_by = user
-        self.save(update_fields=["last_modified_by", "modified_at"])
+        if note:
+            self.revision_note = note
+            update_fields.append("revision_note")
+        self.save(update_fields=update_fields)
 
     class Meta:
         verbose_name = _("GIDD Release")

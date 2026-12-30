@@ -1,10 +1,29 @@
 """Reading and validating rows from an import .xlsx sheet."""
 
+import itertools
 import typing
 
 from django.core.management.base import CommandError
 
 from .utils import DISPLAY_SEP, is_empty
+
+# The last row an .xlsx sheet can have. The rows of a gap are walked one by one, so a crafted
+# row number past it could keep a worker busy for minutes.
+MAX_SHEET_ROW = 1048576
+
+
+def _iter_sheet(file, data_sheet: str, *, data_only: bool) -> typing.Iterator[typing.Tuple]:
+    """The rows of the data sheet, or of the active sheet when no sheet has that name."""
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(file, read_only=True, data_only=data_only)
+    worksheet = workbook[data_sheet] if data_sheet in workbook.sheetnames else workbook.active
+    # Neither a chart sheet nor a missing sheet (None) has rows.
+    if not hasattr(worksheet, "iter_rows"):
+        raise CommandError(f"The file has no worksheet to read. Put the rows in a sheet named '{data_sheet}'.")
+    # The size stored in the file can be wrong, and openpyxl would drop every cell outside it in silence.
+    worksheet.reset_dimensions()
+    return worksheet.iter_rows(values_only=True)
 
 
 def read_rows(
@@ -13,19 +32,30 @@ def read_rows(
     data_sheet: str,
     allowed_columns: typing.Iterable[str],
 ) -> typing.Iterator[typing.Dict]:
+    """Read the data sheet as an iterator of {header: value} dicts. See read_numbered_rows."""
+    numbered_rows = read_numbered_rows(file_path, data_sheet=data_sheet, allowed_columns=allowed_columns)
+    return (row for _, row in numbered_rows)
+
+
+def read_numbered_rows(
+    file: typing.Union[str, typing.IO[bytes]],
+    *,
+    data_sheet: str,
+    allowed_columns: typing.Iterable[str],
+    refuse_uncalculated: bool = False,
+) -> typing.Iterator[typing.Tuple[int, typing.Dict]]:
     """
-    Read the data sheet as an iterator of {header: value} dicts.
+    Read the data sheet of a path or open file as (row number in the sheet, {header: value}) pairs.
 
     The header row must contain only columns in `allowed_columns`. Fully blank rows are skipped.
     Yielded rather than listed, since a sheet can carry hundreds of thousands of rows; the header
     checks still run eagerly, so a malformed sheet fails before any row is touched.
+
+    A formula saved without its result reads as a blank cell. `refuse_uncalculated` raises on one
+    instead, at the cost of parsing the sheet twice.
     """
-    from openpyxl import load_workbook
-
-    workbook = load_workbook(file_path, read_only=True, data_only=True)
-    worksheet = workbook[data_sheet] if data_sheet in workbook.sheetnames else workbook.active
-
-    rows_iter = worksheet.iter_rows(values_only=True)
+    rows_iter = _iter_sheet(file, data_sheet, data_only=True)
+    formulas_iter = _iter_sheet(file, data_sheet, data_only=False) if refuse_uncalculated else None
     try:
         header_row = next(rows_iter)
     except StopIteration:
@@ -64,14 +94,33 @@ def read_rows(
     if unknown:
         raise CommandError(f"Unknown column(s): {DISPLAY_SEP.join(unknown)}. Allowed columns: {', '.join(sorted(allowed))}")
 
-    return _iter_data_rows(headers, rows_iter)
+    if formulas_iter is not None:
+        next(formulas_iter)  # the header row
+    return _iter_data_rows(headers, rows_iter, formulas_iter)
 
 
-def _iter_data_rows(headers: typing.List[str], rows_iter) -> typing.Iterator[typing.Dict]:
-    """Yield one dict per non-blank data row. Separate so the header checks stay eager."""
+def _iter_data_rows(
+    headers: typing.List[str],
+    rows_iter,
+    formulas_iter=None,
+) -> typing.Iterator[typing.Tuple[int, typing.Dict]]:
+    """Yield (row number, dict) per non-blank data row. Separate so the header checks stay eager."""
     from openpyxl.utils import get_column_letter
 
     for row_number, values in enumerate(rows_iter, start=2):
+        if row_number > MAX_SHEET_ROW:
+            raise CommandError(f"The sheet has a row past {MAX_SHEET_ROW}, the last one an .xlsx sheet can have.")
+        if formulas_iter is not None:
+            uncalculated = [
+                get_column_letter(index + 1)
+                for index, (value, formula) in enumerate(zip(values, next(formulas_iter)))
+                if is_empty(value) and not is_empty(formula)
+            ]
+            if uncalculated:
+                raise CommandError(
+                    f"Row {row_number} has formula(s) without a result in column(s) {DISPLAY_SEP.join(uncalculated)}. "
+                    "Replace them with plain values."
+                )
         if all(is_empty(value) for value in values):
             continue  # skip fully blank rows
         # A value past the last header belongs to a column the header row does not name, so it
@@ -86,4 +135,5 @@ def _iter_data_rows(headers: typing.List[str], rows_iter) -> typing.Iterator[typ
                 f"Row {row_number} has value(s) in column(s) {DISPLAY_SEP.join(beyond)}, which the "
                 "header row does not name. Add a header or clear the column."
             )
-        yield {header: value for header, value in zip(headers, values)}
+        # A row ends at its last filled cell, so the columns after it are blank.
+        yield row_number, dict(itertools.zip_longest(headers, values[: len(headers)]))

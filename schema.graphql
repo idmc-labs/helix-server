@@ -2673,14 +2673,6 @@ type GiddReleaseMetadataType {
   preReleaseYear: Int!
 }
 
-input GiddReleaseRevisionInputType {
-  uuid: String!
-  iso3: String!
-  year: Int!
-  cause: CRISIS_TYPE!
-  category: FIGURE_CATEGORY_TYPES!
-}
-
 type GiddReleaseRevisionType {
   id: ID!
   release: GiddReleaseType!
@@ -2972,7 +2964,7 @@ type Mutation {
   giddUpdateReleaseMetaData(data: ReleaseMetadataInputType!): GiddUpdateReleaseMetaData
   createGiddRelease(data: GiddReleaseCreateInputType!): CreateGiddRelease
   updateGiddRelease(data: GiddReleaseUpdateInputType!): UpdateGiddRelease
-  saveGiddReleaseRevisions(deleteIds: [ID!], items: [GiddReleaseRevisionInputType!]!, releaseId: ID!): SaveGiddReleaseRevisions
+  saveGiddReleaseRevisions(file: Upload!, releaseId: ID!, revisionNote: String): SaveGiddReleaseRevisions
   exportGiddUpdatedDisplacements(filters: UpdatedDisplacementExportFilterDataInputType!): ExportGiddUpdatedDisplacements
   toggleNotificationRead(id: ID!): ToggleNotificationRead
   createContextualUpdate(data: ContextualUpdateCreateInputType!): CreateContextualUpdate
@@ -4008,10 +4000,10 @@ enum SOURCES_RELIABILITY {
 }
 
 type SaveGiddReleaseRevisions {
-  errors: [GenericScalar]
+  errors: [GenericScalar!]
+  ok: Boolean
   result: [GiddReleaseRevisionType!]
   deletedResult: [GiddReleaseRevisionType!]
-  ok: Boolean
 }
 
 type SetAssigneeToEvent {
