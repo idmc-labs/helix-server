@@ -369,13 +369,6 @@ EXPECTED = {
         "source_sub_type__source_type__level",
         "source_sub_type__source_type__name",
     ],
-    "organization.OrganizationKind": [
-        "created_at",
-        "id",
-        "modified_at",
-        "name",
-        "reliability",
-    ],
     "organization.SourceSubType": [
         "id",
         "name",

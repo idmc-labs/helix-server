@@ -82,17 +82,6 @@ class SourceSubType(MetaInformationArchiveAbstractModel, models.Model):
 
 # Deprecated: use SourceSubType. The published GIDD figures still read it.
 class OrganizationKind(MetaInformationArchiveAbstractModel, models.Model):
-    # organizationKindList
-    ORDERING_ALLOWLIST = frozenset(
-        {
-            "created_at",
-            "id",
-            "modified_at",
-            "name",
-            "reliability",
-        }
-    )
-
     class ORGANIZATION_RELIABILITY(enum.Enum):
         LOW = 0
         MEDIUM = 1

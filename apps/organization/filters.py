@@ -2,7 +2,7 @@ import django_filters
 from django.db.models import Case, Exists, Max, Min, OuterRef, Subquery, When
 
 from apps.country.models import Country
-from apps.organization.models import Organization, OrganizationKind, SourceSubType, SourceType
+from apps.organization.models import Organization, SourceSubType, SourceType
 from utils.filters import (
     AcceptsOrdering,
     IDListFilter,
@@ -15,7 +15,6 @@ from utils.filters import (
 class OrganizationFilter(AcceptsOrdering, MultiWordSearchFilterSet):
     countries = IDListFilter(method="filter_countries")
     categories = StringListFilter(method="filter_categories")
-    organization_kinds = IDListFilter(method="filter_organization_kinds")
     source_sub_types = IDListFilter(method="filter_source_sub_types")
     source_type_classifications = StringListFilter(method="filter_source_type_classifications")
     order_country_first = IDListFilter(method="filter_order_country_first")
@@ -38,11 +37,6 @@ class OrganizationFilter(AcceptsOrdering, MultiWordSearchFilterSet):
             return qs
         categories = [Organization.ORGANIZATION_CATEGORY.get(item).value for item in value]
         return qs.filter(category__in=categories)
-
-    def filter_organization_kinds(self, qs, name, value):
-        if not value:
-            return qs
-        return qs.filter(organization_kind__in=value)
 
     def filter_source_sub_types(self, qs, name, value):
         if not value:
@@ -111,14 +105,6 @@ class SourceSubTypeFilter(django_filters.FilterSet):
 
     class Meta:
         model = SourceSubType
-        fields = []
-
-
-class OrganizationKindFilter(django_filters.FilterSet):
-    ids = IDListFilter(field_name="id")
-
-    class Meta:
-        model = OrganizationKind
         fields = []
 
 

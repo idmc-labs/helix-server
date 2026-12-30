@@ -4,7 +4,7 @@ from graphene_django_extras import DjangoObjectField
 from apps.contact.schema import ContactListType
 from apps.country.schema import CountryType
 from apps.organization.enums import OrganizationCategoryTypeGrapheneEnum, OrganizationReliablityEnum, SourceTypeLevelEnum
-from apps.organization.filters import OrganizationFilter, OrganizationKindFilter, SourceSubTypeFilter, SourceTypeFilter
+from apps.organization.filters import OrganizationFilter, SourceSubTypeFilter, SourceTypeFilter
 from apps.organization.models import Organization, OrganizationKind, SourceSubType, SourceType
 from utils.graphene.enums import EnumDescription
 from utils.graphene.fields import DjangoPaginatedListObjectField
@@ -98,12 +98,6 @@ class OrganizationKindObjectType(RelationBatchedDjangoObjectType):
     reliability_display = EnumDescription(source="get_reliability_display_display")
 
 
-class OrganizationKindListType(CustomDjangoListObjectType):
-    class Meta:
-        model = OrganizationKind
-        filterset_class = OrganizationKindFilter
-
-
 class Query:
     organization = DjangoObjectField(OrganizationType)
     organization_list = DjangoPaginatedListObjectField(
@@ -114,8 +108,4 @@ class Query:
     )
     source_sub_type_list = DjangoPaginatedListObjectField(
         SourceSubTypeListType, pagination=PageGraphqlPaginationWithoutCount(page_size_query_param="pageSize")
-    )
-    organization_kind = DjangoObjectField(OrganizationKindObjectType)
-    organization_kind_list = DjangoPaginatedListObjectField(
-        OrganizationKindListType, pagination=PageGraphqlPaginationWithoutCount(page_size_query_param="pageSize")
     )

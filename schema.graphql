@@ -3110,7 +3110,6 @@ input OrganizationFilterDataInputType {
   search: String
   countries: [ID!]
   categories: [String!]
-  organizationKinds: [ID!]
   sourceSubTypes: [ID!]
   sourceTypeClassifications: [String!]
   orderCountryFirst: [ID!]
@@ -3122,17 +3121,6 @@ input OrganizationKindCreateInputType {
   versionId: String
   name: String!
   reliability: ORGANIZATION_RELIABILITY
-}
-
-input OrganizationKindFilterDataInputType {
-  ids: [ID!]
-}
-
-type OrganizationKindListType {
-  results: [OrganizationKindObjectType!]
-  totalCount: Int
-  page: Int
-  pageSize: Int
 }
 
 type OrganizationKindObjectType {
@@ -3500,8 +3488,6 @@ type Query {
   organizationList(filters: OrganizationFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): OrganizationListType
   sourceTypeList(filters: SourceTypeFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): SourceTypeListType
   sourceSubTypeList(filters: SourceSubTypeFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): SourceSubTypeListType
-  organizationKind(id: ID!): OrganizationKindObjectType
-  organizationKindList(filters: OrganizationKindFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): OrganizationKindListType
   attachment(id: ID!): AttachmentType
   excelExports(filters: ExcelExportFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): ExcelExportsListType
   client(id: ID!): ClientType
