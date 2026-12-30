@@ -3105,6 +3105,7 @@ input OrganizationFilterDataInputType {
   countries: [ID!]
   categories: [String!]
   organizationKinds: [ID!]
+  sourceTypeClassifications: [String!]
   orderCountryFirst: [ID!]
   excludeDeleted: Boolean
 }

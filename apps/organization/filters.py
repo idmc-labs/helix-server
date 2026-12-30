@@ -16,6 +16,7 @@ class OrganizationFilter(AcceptsOrdering, MultiWordSearchFilterSet):
     countries = IDListFilter(method="filter_countries")
     categories = StringListFilter(method="filter_categories")
     organization_kinds = IDListFilter(method="filter_organization_kinds")
+    source_type_classifications = StringListFilter(method="filter_source_type_classifications")
     order_country_first = IDListFilter(method="filter_order_country_first")
     exclude_deleted = django_filters.BooleanFilter(method="filter_exclude_deleted")
 
@@ -41,6 +42,12 @@ class OrganizationFilter(AcceptsOrdering, MultiWordSearchFilterSet):
         if not value:
             return qs
         return qs.filter(organization_kind__in=value)
+
+    def filter_source_type_classifications(self, qs, name, value):
+        if not value:
+            return qs
+        levels = [SourceType.SOURCE_TYPE_CLASSIFICATION.get(item).value for item in value]
+        return qs.filter(organization_kind__source_type__level__in=levels)
 
     def filter_exclude_deleted(self, qs, name, value):
         # Archived organizations are shown unless a caller asks otherwise, and the asking

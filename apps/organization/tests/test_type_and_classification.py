@@ -1,5 +1,6 @@
 from apps.crisis.models import Crisis
 from apps.entry.models import Entry, Figure
+from apps.organization.filters import OrganizationFilter
 from apps.organization.models import Organization
 from apps.users.enums import USER_ROLE
 from utils.factories import EntryFactory, EventFactory, FigureFactory, OrganizationFactory
@@ -40,3 +41,17 @@ class TestTypeAndSubtypeInExports(HelixTestCase):
         self.assertEqual(columns["Source subtypes"], "Local Authorities")
         self.assertEqual(columns["Publisher types"], "Media")
         self.assertEqual(columns["Publisher subtypes"], "Media")
+
+
+class TestSourceTypeClassificationFilter(HelixTestCase):
+    def test_filters_by_the_level_of_the_source_type(self):
+        city = OrganizationFactory.create(organization_kind=get_subtype("Government", "Local Authorities"))
+        paper = OrganizationFactory.create(organization_kind=get_subtype("Media", "Media"))
+        ngo = OrganizationFactory.create(organization_kind=get_subtype("International NGOs", "International NGOs"))
+        OrganizationFactory.create(organization_kind=None)
+
+        def found(*levels):
+            return set(OrganizationFilter(data={"source_type_classifications": levels}).qs)
+
+        self.assertEqual(found("LEVEL_1"), {city})
+        self.assertEqual(found("LEVEL_2", "LEVEL_3"), {ngo, paper})
