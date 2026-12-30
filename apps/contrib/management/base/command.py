@@ -481,6 +481,10 @@ class BaseImportCommand(BaseCommand):
             "Environment": getattr(settings, "HELIX_ENVIRONMENT", None) or "unknown",
         }
 
+    def template_usage(self) -> typing.Optional[typing.List[str]]:
+        """README usage lines; None keeps the default create/update wording."""
+        return None
+
     def template_warnings(self) -> typing.List[str]:
         """Non-fatal data-quality warnings for the generated template (duplicates, embedded separators)."""
         warnings: typing.List[str] = []
@@ -533,6 +537,7 @@ class BaseImportCommand(BaseCommand):
                 column_notes=self.column_notes(),
                 update_only=self.update_only,
                 match_columns=self.match_column_names,
+                usage=self.template_usage(),
             )
             self.stdout.write(self.style.SUCCESS(f"Template written to {out_path}"))
             return

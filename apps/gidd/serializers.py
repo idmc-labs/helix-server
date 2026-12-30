@@ -1,3 +1,5 @@
+from django.utils.translation import gettext
+from django_enumfield.contrib.drf import EnumField
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -12,6 +14,7 @@ from .models import (
     GiddDisplacement,
     GiddEventDisplacement,
     GiddRelease,
+    GiddReleaseRevision,
     IdpsSaddEstimate,
     PublicFigureAnalysis,
     ReleaseMetadata,
@@ -386,4 +389,133 @@ class GiddReleaseUpdateSerializer(UpdateSerializerMixin, GiddReleaseSerializer):
     id = IntegerIDField(required=True)
 
     class Meta(GiddReleaseSerializer.Meta):
-        fields = ("id", *GiddReleaseSerializer.Meta.fields)
+        # revision_note: same edit rule as the rest of the metadata (can_edit_metadata).
+        fields = ("id", *GiddReleaseSerializer.Meta.fields, "revision_note")
+
+    def validate_revision_note(self, revision_note):
+        return revision_note or None
+
+
+def _revision_label(iso3, year, cause, category) -> str:
+    return f"{iso3} {year} {Crisis.CRISIS_TYPE(cause).label} {Figure.FIGURE_CATEGORY_TYPES(category).label}"
+
+
+class EnumNameField(EnumField):
+    """An enum written by its member name only: EnumField would also take the stored number."""
+
+    def to_internal_value(self, data):
+        if not isinstance(data, str) or data not in self.enum.__members__:
+            self.fail("invalid_choice", input=data)
+        return self.enum[data].value
+
+
+class GiddReleaseRevisionSerializer(serializers.ModelSerializer):
+    """One revised figure, by country ISO3. The release comes from the list serializer, never from the row.
+
+    These fields are also the columns of the revision sheet (template and upload).
+    """
+
+    CAUSES = (Crisis.CRISIS_TYPE.CONFLICT, Crisis.CRISIS_TYPE.DISASTER)
+    CATEGORIES = (Figure.FIGURE_CATEGORY_TYPES.IDPS, Figure.FIGURE_CATEGORY_TYPES.NEW_DISPLACEMENT)
+
+    iso3 = serializers.CharField(write_only=True)
+    cause = EnumNameField(enum=Crisis.CRISIS_TYPE)
+    category = EnumNameField(enum=Figure.FIGURE_CATEGORY_TYPES)
+
+    class Meta:
+        model = GiddReleaseRevision
+        fields = ("iso3", "year", "cause", "category")
+
+    def _countries_by_iso3(self) -> dict:
+        # Loaded once per save and shared by every row (the context is the root serializer's).
+        if "countries_by_iso3" not in self.context:
+            self.context["countries_by_iso3"] = {
+                iso3.upper(): country
+                for country in Country.objects.filter(iso3__isnull=False).only("id", "iso3")
+                if (iso3 := country.iso3)
+            }
+        return self.context["countries_by_iso3"]
+
+    def validate_iso3(self, iso3):
+        iso3 = iso3.strip().upper()
+        if iso3 not in self._countries_by_iso3():
+            raise serializers.ValidationError(gettext("Unknown ISO3: %s.") % iso3)
+        return iso3
+
+    def validate_cause(self, cause):
+        if cause not in self.CAUSES:
+            raise serializers.ValidationError(gettext("Only Conflict and Disaster figures can be revised."))
+        return cause
+
+    def validate_category(self, category):
+        if category not in self.CATEGORIES:
+            raise serializers.ValidationError(gettext("Only IDPs and Internal Displacements figures can be revised."))
+        return category
+
+    # TODO(A10.1.3): validate year against the range the release covers, once that range is defined.
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        attrs["country"] = self._countries_by_iso3()[attrs["iso3"]]
+        return attrs
+
+
+class GiddReleaseRevisionsSaveSerializer(serializers.Serializer):
+    """The whole revision table of a release, as one set, read from the uploaded sheet.
+
+    Every row is validated before anything is written. save() then replaces the release's rows
+    (delete all, bulk create). Call inside transaction.atomic(): the release is row-locked while
+    the edit rule is checked.
+    """
+
+    release = serializers.PrimaryKeyRelatedField(queryset=GiddRelease.objects.select_for_update())
+    revisions = GiddReleaseRevisionSerializer(many=True, allow_empty=False)
+    # Blank keeps the release's current note.
+    revision_note = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
+    def validate_release(self, release):
+        if not release.can_edit_revisions():
+            raise serializers.ValidationError(str(GiddRelease.NOT_EDITABLE_MESSAGE))
+        return release
+
+    def validate_revisions(self, revisions):
+        # rows are deleted before the create, so only repeats within the list can clash.
+        keys = [(r["country"].id, r["year"], r["cause"], r["category"]) for r in revisions]
+        counts = {}
+        for key in keys:
+            counts[key] = counts.get(key, 0) + 1
+        if any(count > 1 for count in counts.values()):
+            raise serializers.ValidationError(
+                [
+                    (
+                        {
+                            "non_field_errors": [
+                                gettext("Listed more than once: %s.")
+                                % _revision_label(r["iso3"], r["year"], r["cause"], r["category"])
+                            ]
+                        }
+                        if counts[key] > 1
+                        else {}
+                    )
+                    for key, r in zip(keys, revisions)
+                ]
+            )
+        return revisions
+
+    def create(self, validated_data):
+        release = validated_data["release"]
+        release.revisions.all().delete()
+        revisions = GiddReleaseRevision.objects.bulk_create(
+            [
+                GiddReleaseRevision(
+                    release=release,
+                    country=revision["country"],
+                    year=revision["year"],
+                    cause=revision["cause"],
+                    category=revision["category"],
+                )
+                for revision in validated_data["revisions"]
+            ]
+        )
+        release.record_revision_edit(self.context["request"].user, note=validated_data.get("revision_note"))
+        return revisions

@@ -61,6 +61,7 @@ def _write_readme(
     column_notes,
     update_only,
     match_columns,
+    usage,
 ):
     span = 4  # widest section (the Template Shape table): Column | Type | Required | Note
 
@@ -109,7 +110,7 @@ def _write_readme(
         key_usage = (
             f"Enter an existing record's {keys[0]} in every row. This importer only UPDATES; it never creates records."
         )
-    for text in [
+    default_usage = [
         f"Fill in the '{data_sheet}' sheet, one row per record.",
         key_usage,
         "On update, only the columns you fill are changed; a blank or whitespace-only cell leaves that field unchanged.",
@@ -118,14 +119,15 @@ def _write_readme(
         "Choice and name-based reference values are case-sensitive and must match the Allowed Choices exactly.",
         "Reference-by-id columns take numeric ids (see the Note column).",
         "Any column not listed under Template Shape is rejected.",
-    ]:
+    ]
+    for text in default_usage if usage is None else usage:
         line(text)
     blank()
 
     # H2 Template Shape.
     heading("Template Shape", 12)
     blank()
-    required_header = "Required" if update_only else "Required (create)"
+    required_header = "Required" if update_only or usage is not None else "Required (create)"
     for col, text in enumerate(["Column", "Type", required_header, "Note"], start=1):
         _cell(sheet, row, col, text, bold=True)
     row += 1
@@ -178,12 +180,14 @@ def write_template(
     column_notes: typing.Dict[str, str],
     update_only: bool = False,
     match_columns: typing.Sequence[str] = (),
+    usage: typing.Optional[typing.Sequence[str]] = None,
 ) -> None:
     """
     Write a blank template workbook. All written cells use Arial 10 for portability (openpyxl
     3.0.6 cannot set a true workbook-default font, so rows the user adds later use their app default).
     - a `README` sheet: an H1 title + metadata, then "How to use this template", "Template Shape"
       (Column | Type | Required | Note), and "Allowed Choices" (one column per coded field)
+      `usage` replaces the default "How to use this template" lines
     - a `data_sheet` with one styled header row (the importable columns) and no data rows
     """
     from openpyxl import Workbook
@@ -203,6 +207,7 @@ def write_template(
         column_notes=column_notes,
         update_only=update_only,
         match_columns=match_columns,
+        usage=usage,
     )
 
     data = workbook.create_sheet(data_sheet)
