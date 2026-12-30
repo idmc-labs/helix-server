@@ -4,95 +4,15 @@ from django.utils.translation import gettext
 from apps.contrib.models import ExcelDownload
 from apps.contrib.mutations import ExportBaseMutation
 from apps.organization.filters import OrganizationFilterDataInputType
-from apps.organization.models import Organization, OrganizationKind
-from apps.organization.schema import OrganizationKindObjectType, OrganizationType
+from apps.organization.models import Organization
+from apps.organization.schema import OrganizationType
 from apps.organization.serializers import (
-    OrganizationKindSerializer,
-    OrganizationKindUpdateSerializer,
     OrganizationSerializer,
     OrganizationUpdateSerializer,
 )
 from utils.error_types import CustomErrorType, mutation_is_not_valid
 from utils.mutation import generate_input_type_for_serializer
 from utils.permissions import permission_checker
-
-# organization kind
-
-OrganizationKindCreateInputType = generate_input_type_for_serializer(
-    "OrganizationKindCreateInputType", OrganizationKindSerializer
-)
-
-OrganizationKindUpdateInputType = generate_input_type_for_serializer(
-    "OrganizationKindUpdateInputType", OrganizationKindUpdateSerializer
-)
-
-
-class CreateOrganizationKind(graphene.Mutation):
-    class Arguments:
-        data = OrganizationKindCreateInputType(required=True)
-
-    errors = graphene.List(graphene.NonNull(CustomErrorType))
-    ok = graphene.Boolean()
-    result = graphene.Field(OrganizationKindObjectType)
-
-    @staticmethod
-    @permission_checker(["organization.add_organizationkind"])
-    def mutate(root, info, data):
-        serializer = OrganizationKindSerializer(data=data)
-        if errors := mutation_is_not_valid(serializer):
-            return CreateOrganizationKind(errors=errors, ok=False)
-        instance = serializer.save()
-        return CreateOrganizationKind(result=instance, errors=None, ok=True)
-
-
-class UpdateOrganizationKind(graphene.Mutation):
-    class Arguments:
-        data = OrganizationKindUpdateInputType(required=True)
-
-    errors = graphene.List(graphene.NonNull(CustomErrorType))
-    ok = graphene.Boolean()
-    result = graphene.Field(OrganizationKindObjectType)
-
-    @staticmethod
-    @permission_checker(["organization.change_organizationkind"])
-    def mutate(root, info, data):
-        try:
-            instance = OrganizationKind.objects.get(id=data["id"])
-        except OrganizationKind.DoesNotExist:
-            return UpdateOrganizationKind(
-                errors=[dict(field="nonFieldErrors", messages=gettext("Organization type does not exist."))]
-            )
-        serializer = OrganizationKindSerializer(instance=instance, data=data, partial=True)
-        if errors := mutation_is_not_valid(serializer):
-            return UpdateOrganizationKind(errors=errors, ok=False)
-        instance = serializer.save()
-        return UpdateOrganizationKind(result=instance, errors=None, ok=True)
-
-
-class DeleteOrganizationKind(graphene.Mutation):
-    class Arguments:
-        id = graphene.ID(required=True)
-
-    errors = graphene.List(graphene.NonNull(CustomErrorType))
-    ok = graphene.Boolean()
-    result = graphene.Field(OrganizationKindObjectType)
-
-    @staticmethod
-    @permission_checker(["organization.delete_organizationkind"])
-    def mutate(root, info, id):
-        try:
-            instance = OrganizationKind.objects.get(id=id)
-        except OrganizationKind.DoesNotExist:
-            return DeleteOrganizationKind(
-                errors=[dict(field="nonFieldErrors", messages=gettext("Organization type does not exist."))]
-            )
-        instance.delete()
-        instance.id = id
-        return DeleteOrganizationKind(result=instance, errors=None, ok=True)
-
-
-# organization
-
 
 OrganizationCreateInputType = generate_input_type_for_serializer("OrganizationCreateInputType", OrganizationSerializer)
 
@@ -176,7 +96,4 @@ class Mutation(object):
     create_organization = CreateOrganization.Field()
     update_organization = UpdateOrganization.Field()
     delete_organization = DeleteOrganization.Field()
-    create_organization_kind = CreateOrganizationKind.Field()
-    update_organization_kind = UpdateOrganizationKind.Field()
-    delete_organization_kind = DeleteOrganizationKind.Field()
     export_organizations = ExportOrganizations.Field()

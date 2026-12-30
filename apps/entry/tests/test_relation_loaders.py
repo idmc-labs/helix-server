@@ -30,8 +30,8 @@ from utils.factories import (
     FigureFactory,
     MonitoringSubRegionFactory,
     OrganizationFactory,
-    OrganizationKindFactory,
     ParkingLotFactory,
+    SourceSubTypeFactory,
     TagFactory,
     UnifiedReviewCommentFactory,
     UserFactory,
@@ -438,7 +438,7 @@ class TestRelationLoaderEngine(HelixGraphQLTestCase):
             (EntryType, "document"),  # was EntryDocumentLoader
             (EntryType, "preview"),  # was EntryPreviewLoader
             (EventType, "crisis"),  # was EventCrisisLoader
-            (OrganizationType, "organization_kind"),  # was OrganizationOrganizationKindLoader
+            (OrganizationType, "source_sub_type"),
             (OrganizationType, "countries"),  # was OrganizationCountriesLoader (M2M)
             (MonitoringSubRegionType, "countries"),  # was MonitoringSubRegionCountryLoader
             (EventType, "event_codes"),  # was EventCodeLoader; explicit reverse_fk_list_resolver
@@ -471,26 +471,25 @@ class TestDedupedLoaderBehaviour(HelixGraphQLTestCase):
         row = next(r for r in data["eventList"]["results"] if r["id"] == str(event.id))
         self.assertEqual(row["crisis"]["id"], str(crisis.id))
 
-    def test_organization_kind_fk_and_countries_m2m(self) -> None:
-        # was OrganizationOrganizationKindLoader (FK) + OrganizationCountriesLoader (M2M)
-        kind = OrganizationKindFactory.create()
+    def test_organization_source_sub_type_fk_and_countries_m2m(self) -> None:
+        sub_type = SourceSubTypeFactory.create()
         country = CountryFactory.create()
-        org = OrganizationFactory.create(organization_kind=kind)
+        org = OrganizationFactory.create(source_sub_type=sub_type)
         org.countries.add(country)
-        no_kind = OrganizationFactory.create()  # null FK + empty M2M
+        no_type = OrganizationFactory.create()  # null FK + empty M2M
 
         data = self._run(
             """
             query { organizationList(ordering: "id") { results {
-              id organizationKind { id } countries { id }
+              id sourceSubType { id } countries { id }
             } } }
             """
         )
         by_id = {r["id"]: r for r in data["organizationList"]["results"]}
-        self.assertEqual(by_id[str(org.id)]["organizationKind"]["id"], str(kind.id))
+        self.assertEqual(by_id[str(org.id)]["sourceSubType"]["id"], str(sub_type.id))
         self.assertEqual({c["id"] for c in by_id[str(org.id)]["countries"]}, {str(country.id)})
-        self.assertIsNone(by_id[str(no_kind.id)]["organizationKind"])
-        self.assertEqual(by_id[str(no_kind.id)]["countries"], [])
+        self.assertIsNone(by_id[str(no_type.id)]["sourceSubType"])
+        self.assertEqual(by_id[str(no_type.id)]["countries"], [])
 
     def test_monitoring_sub_region_countries_reverse_fk(self) -> None:
         # was MonitoringSubRegionCountryLoader; the field is a graphene.Dynamic -> verify the

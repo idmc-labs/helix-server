@@ -1,17 +1,7 @@
 from rest_framework import serializers
 
 from apps.contrib.serializers import IntegerIDField, MetaInformationSerializerMixin, UpdateSerializerMixin
-from apps.organization.models import Organization, OrganizationKind
-
-
-class OrganizationKindSerializer(serializers.ModelSerializer, MetaInformationSerializerMixin):
-    class Meta:
-        model = OrganizationKind
-        fields = "__all__"
-
-
-class OrganizationKindUpdateSerializer(UpdateSerializerMixin, OrganizationKindSerializer):
-    id = IntegerIDField(required=True)
+from apps.organization.models import Organization
 
 
 class OrganizationSerializer(serializers.ModelSerializer, MetaInformationSerializerMixin):

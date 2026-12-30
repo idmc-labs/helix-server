@@ -363,7 +363,6 @@ EXPECTED = {
         "id",
         "modified_at",
         "name",
-        "organization_kind__name",
         "short_name",
         "source_sub_type__name",
         "source_sub_type__source_type__level",

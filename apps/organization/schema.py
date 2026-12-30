@@ -3,9 +3,9 @@ from graphene_django_extras import DjangoObjectField
 
 from apps.contact.schema import ContactListType
 from apps.country.schema import CountryType
-from apps.organization.enums import OrganizationCategoryTypeGrapheneEnum, OrganizationReliablityEnum, SourceTypeLevelEnum
+from apps.organization.enums import OrganizationCategoryTypeGrapheneEnum, SourceTypeLevelEnum
 from apps.organization.filters import OrganizationFilter, SourceSubTypeFilter, SourceTypeFilter
-from apps.organization.models import Organization, OrganizationKind, SourceSubType, SourceType
+from apps.organization.models import Organization, SourceSubType, SourceType
 from utils.graphene.enums import EnumDescription
 from utils.graphene.fields import DjangoPaginatedListObjectField
 from utils.graphene.pagination import PageGraphqlPaginationWithoutCount
@@ -35,6 +35,8 @@ class OrganizationType(RelationBatchedDjangoObjectType):
             "sourced_extractionquery",
             "published_extractionquery",
             "sub_organizations",
+            # Deprecated
+            "organization_kind",
         )
 
     category = graphene.Field(OrganizationCategoryTypeGrapheneEnum)
@@ -43,12 +45,9 @@ class OrganizationType(RelationBatchedDjangoObjectType):
         ContactListType, pagination=PageGraphqlPaginationWithoutCount(page_size_query_param="pageSize")
     )
     source_sub_type = graphene.Field("apps.organization.schema.SourceSubTypeObjectType")
-    organization_kind = graphene.Field(
-        "apps.organization.schema.OrganizationKindObjectType", deprecation_reason="Use sourceSubType."
-    )
     countries = graphene.List(graphene.NonNull(CountryType), required=True)
 
-    # source_sub_type, organization_kind (forward FKs) + countries (M2M) are auto-wired via
+    # source_sub_type (forward FK) + countries (M2M) are auto-wired via
     # RelationBatchedDjangoObjectType -> RelationNodeLoader / M2MListLoader.
 
 
@@ -85,17 +84,6 @@ class SourceSubTypeListType(CustomDjangoListObjectType):
     class Meta:
         model = SourceSubType
         filterset_class = SourceSubTypeFilter
-
-
-class OrganizationKindObjectType(RelationBatchedDjangoObjectType):
-    class Meta:
-        model = OrganizationKind
-
-    organizations = DjangoPaginatedListObjectField(
-        OrganizationListType, pagination=PageGraphqlPaginationWithoutCount(page_size_query_param="pageSize")
-    )
-    reliability = graphene.Field(OrganizationReliablityEnum)
-    reliability_display = EnumDescription(source="get_reliability_display_display")
 
 
 class Query:

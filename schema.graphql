@@ -928,12 +928,6 @@ type CreateOrganization {
   result: OrganizationType
 }
 
-type CreateOrganizationKind {
-  errors: [GenericScalar!]
-  ok: Boolean
-  result: OrganizationKindObjectType
-}
-
 type CreateParkedItem {
   errors: [GenericScalar!]
   ok: Boolean
@@ -1186,12 +1180,6 @@ type DeleteOrganization {
   errors: [GenericScalar!]
   ok: Boolean
   result: OrganizationType
-}
-
-type DeleteOrganizationKind {
-  errors: [GenericScalar!]
-  ok: Boolean
-  result: OrganizationKindObjectType
 }
 
 type DeleteParkedItem {
@@ -3006,9 +2994,6 @@ type Mutation {
   createOrganization(data: OrganizationCreateInputType!): CreateOrganization
   updateOrganization(data: OrganizationUpdateInputType!): UpdateOrganization
   deleteOrganization(id: ID!): DeleteOrganization
-  createOrganizationKind(data: OrganizationKindCreateInputType!): CreateOrganizationKind
-  updateOrganizationKind(data: OrganizationKindUpdateInputType!): UpdateOrganizationKind
-  deleteOrganizationKind(id: ID!): DeleteOrganizationKind
   exportOrganizations(filters: OrganizationFilterDataInputType!): ExportOrganizations
   createSummary(data: SummaryCreateInputType!): CreateSummary
   createContextualAnalysis(data: ContextualAnalysisCreateInputType!): CreateContextualAnalysis
@@ -3087,12 +3072,6 @@ enum ORGANIZATION_CATEGORY {
   OTHER
 }
 
-enum ORGANIZATION_RELIABILITY {
-  LOW
-  MEDIUM
-  HIGH
-}
-
 input OrganizationCreateInputType {
   oldId: String
   versionId: String
@@ -3116,35 +3095,6 @@ input OrganizationFilterDataInputType {
   excludeDeleted: Boolean
 }
 
-input OrganizationKindCreateInputType {
-  oldId: String
-  versionId: String
-  name: String!
-  reliability: ORGANIZATION_RELIABILITY
-}
-
-type OrganizationKindObjectType {
-  id: ID!
-  oldId: String
-  createdAt: DateTime!
-  modifiedAt: DateTime!
-  createdBy: UserType
-  lastModifiedBy: UserType
-  versionId: String
-  name: String!
-  reliability: ORGANIZATION_RELIABILITY
-  organizations(filters: OrganizationFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): OrganizationListType
-  reliabilityDisplay: EnumDescription
-}
-
-input OrganizationKindUpdateInputType {
-  id: ID!
-  oldId: String
-  versionId: String
-  name: String
-  reliability: ORGANIZATION_RELIABILITY
-}
-
 type OrganizationListType {
   results: [OrganizationType!]
   totalCount: Int
@@ -3166,7 +3116,6 @@ type OrganizationType {
   category: ORGANIZATION_CATEGORY
   countries: [CountryType!]!
   sourceSubType: SourceSubTypeObjectType
-  organizationKind: OrganizationKindObjectType @deprecated(reason: "Use sourceSubType.")
   methodology: String
   parent: OrganizationType
   contacts(filters: ContactFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): ContactListType
@@ -4298,12 +4247,6 @@ type UpdateOrganization {
   errors: [GenericScalar!]
   ok: Boolean
   result: OrganizationType
-}
-
-type UpdateOrganizationKind {
-  errors: [GenericScalar!]
-  ok: Boolean
-  result: OrganizationKindObjectType
 }
 
 type UpdateParkedItem {

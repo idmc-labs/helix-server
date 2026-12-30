@@ -52,7 +52,7 @@ class TestOrganizationSourceSubType(HelixGraphQLTestCase):
         createOrganization(data: $input) {
             ok
             errors
-            result { id sourceSubType { name sourceType { name level } } organizationKind { name } }
+            result { id sourceSubType { name sourceType { name level } } }
         }
     }
     """
@@ -79,14 +79,14 @@ class TestOrganizationSourceSubType(HelixGraphQLTestCase):
         self.assertEqual(
             result["sourceSubType"], {"name": "Local Authorities", "sourceType": {"name": "Government", "level": "LEVEL_1"}}
         )
-        self.assertEqual(result["organizationKind"], {"name": "Local Authority"})
+        self.assertEqual(Organization.objects.get(id=result["id"]).organization_kind, self.kind)
 
     def test_update_fills_an_empty_kind(self):
         organization = OrganizationFactory.create(source_sub_type=get_subtype("Media", "Media"), organization_kind=None)
         result = self.run_mutation(
             self.update_mutation, {"id": str(organization.id), "sourceSubType": str(self.sub_type.id)}
         )
-        self.assertEqual(result["organizationKind"], {"name": "Local Authority"})
+        self.assertEqual(Organization.objects.get(id=result["id"]).organization_kind, self.kind)
 
     def test_update_keeps_an_existing_kind(self):
         kind = OrganizationKindFactory.create(name="Media")
