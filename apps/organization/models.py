@@ -29,9 +29,9 @@ class SourceType(MetaInformationArchiveAbstractModel, models.Model):
         LEVEL_3 = 3
 
         __labels__ = {
-            LEVEL_1: _("High"),
-            LEVEL_2: _("Medium"),
-            LEVEL_3: _("Low"),
+            LEVEL_1: _("Level 1"),
+            LEVEL_2: _("Level 2"),
+            LEVEL_3: _("Level 3"),
         }
 
     name = models.CharField(verbose_name=_("Name"), max_length=256)

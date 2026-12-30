@@ -102,7 +102,7 @@ class TestFigureSourceTypeClassification(HelixGraphQLTestCase):
         self.assertResponseNoErrors(response)
         self.assertEqual(
             json.loads(response.content)["data"]["figure"],
-            {"sourceTypeClassification": "LEVEL_3", "sourceTypeClassificationDisplay": "Low"},
+            {"sourceTypeClassification": "LEVEL_3", "sourceTypeClassificationDisplay": "Level 3"},
         )
 
     def test_range_values_are_gone(self):
@@ -116,5 +116,5 @@ class TestFigureSourceTypeClassification(HelixGraphQLTestCase):
         self.assertEqual(headers["source_type_classification"], "Source type classification")
         self.assertNotIn("sources_reliability", headers)
         rows = {row["id"]: data["transformer"](row) for row in data["data"]}
-        self.assertEqual(rows[self.high_and_low.id]["source_type_classification"], "Low")
+        self.assertEqual(rows[self.high_and_low.id]["source_type_classification"], "Level 3")
         self.assertIsNone(rows[self.no_sources.id]["source_type_classification"])

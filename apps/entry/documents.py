@@ -71,7 +71,7 @@ readme_data_raw = [
     ("Sources subtype", "Subtype of source, within its type"),
     (
         "Source type classification",
-        "Lowest Source Type Classification among the figure's sources: High, Medium or Low",
+        "Lowest Source Type Classification among the figure's sources: Level 1 (highest), Level 2 or Level 3 (lowest)",
     ),
     ("Sources methodology", "Methodology used by the source of the figure"),
     ("Source excerpt", "Source excerpt"),

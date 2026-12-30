@@ -34,7 +34,7 @@ class TestSourceTypeQuery(HelixGraphQLTestCase):
         data = json.loads(response.content)["data"]
         self.assertEqual(len(data["sourceTypeList"]["results"]), 7)
         self.assertIn(
-            {"name": "Media", "level": "LEVEL_3", "levelDisplay": "Low"},
+            {"name": "Media", "level": "LEVEL_3", "levelDisplay": "Level 3"},
             data["sourceTypeList"]["results"],
         )
         self.assertEqual(len(data["sourceSubTypeList"]["results"]), 20)
