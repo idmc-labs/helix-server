@@ -364,6 +364,7 @@ EXPECTED = {
         "modified_at",
         "name",
         "organization_kind__name",
+        "organization_kind__source_type__name",
         "short_name",
     ],
     "organization.OrganizationKind": [

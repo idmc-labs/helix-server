@@ -93,6 +93,7 @@ class Organization(MetaInformationArchiveAbstractModel, SoftDeleteModel, models.
             "modified_at",
             "name",
             "organization_kind__name",
+            "organization_kind__source_type__name",
             "short_name",
         }
     )
@@ -161,7 +162,8 @@ class Organization(MetaInformationArchiveAbstractModel, SoftDeleteModel, models.
             last_modified_by__full_name="Updated by",
             modified_at="Updated at",
             name="Name",
-            organization_kind__name="Organization type",
+            organization_kind__source_type__name="Organization type",
+            organization_kind__name="Organization subtype",
             # Extra added fields
             countries_iso3="ISO3",
             category="Geographical coverage",

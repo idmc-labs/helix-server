@@ -1138,6 +1138,7 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
             publishers_name="Publishers",
             sources_name="Sources",
             sources_type="Sources type",
+            sources_sub_type="Sources subtype",
             source_type_classification="Source type classification",
             sources_methodology="Sources methodology",
             source_excerpt="Source excerpt",
@@ -1226,6 +1227,12 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
                     "sources__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True, output_field=models.CharField()
                 ),
                 sources_type=StringAgg(
+                    "sources__organization_kind__source_type__name",
+                    EXTERNAL_ARRAY_SEPARATOR,
+                    distinct=True,
+                    output_field=models.CharField(),
+                ),
+                sources_sub_type=StringAgg(
                     "sources__organization_kind__name",
                     EXTERNAL_ARRAY_SEPARATOR,
                     distinct=True,
@@ -1648,10 +1655,12 @@ class Entry(MetaInformationArchiveAbstractModel, models.Model):
             document__filetype_detail="Filetype detail",
             sources_name="Sources",
             source_types="Source types",
+            source_sub_types="Source subtypes",
             # Extra added fields
             old_id="Old ID",
             publishers_name="Publishers",
             publisher_types="Publisher types",
+            publisher_sub_types="Publisher subtypes",
             idmc_analysis="Trends and patterns of displacement to be highlighted",
             countries_iso3="ISO3s affected",
             categories="Figure categories",
@@ -1686,9 +1695,19 @@ class Entry(MetaInformationArchiveAbstractModel, models.Model):
                 max_fig_start=Max("figures__start_date"),
                 max_fig_end=Max("figures__end_date"),
                 sources_name=StringAgg("figures__sources__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
-                source_types=StringAgg("figures__sources__organization_kind__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
+                source_types=StringAgg(
+                    "figures__sources__organization_kind__source_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                ),
+                source_sub_types=StringAgg(
+                    "figures__sources__organization_kind__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                ),
                 publishers_name=StringAgg("publishers__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
-                publisher_types=StringAgg("publishers__organization_kind__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
+                publisher_types=StringAgg(
+                    "publishers__organization_kind__source_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                ),
+                publisher_sub_types=StringAgg(
+                    "publishers__organization_kind__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                ),
                 figures_count=models.Count("figures", distinct=True),
                 context_of_violences=StringAgg(
                     "figures__context_of_violence__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
