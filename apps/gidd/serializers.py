@@ -1,4 +1,6 @@
+from django.utils import timezone
 from django.utils.translation import gettext
+from django.utils.translation import gettext_lazy as _
 from django_enumfield.contrib.drf import EnumField
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
@@ -368,6 +370,11 @@ class IdpsSaddEstimateSerializer(serializers.ModelSerializer):
         return validated_data
 
 
+# An Excel cell holds 32,767 characters and openpyxl cuts the rest in silence. The exports print these
+# texts in one cell, the citation after an introduction.
+RELEASE_TEXT_MAX_LENGTH = 32000
+
+
 class GiddReleaseSerializer(MetaInformationSerializerMixin, serializers.ModelSerializer):
     """Authored fields of a release.
 
@@ -383,6 +390,7 @@ class GiddReleaseSerializer(MetaInformationSerializerMixin, serializers.ModelSer
             "notes",
             "citation",
         )
+        extra_kwargs = {field: {"max_length": RELEASE_TEXT_MAX_LENGTH} for field in ("notes", "citation", "revision_note")}
 
 
 class GiddReleaseUpdateSerializer(UpdateSerializerMixin, GiddReleaseSerializer):
@@ -401,12 +409,18 @@ def _revision_label(iso3, year, cause, category) -> str:
 
 
 class EnumNameField(EnumField):
-    """An enum written by its member name only: EnumField would also take the stored number."""
+    """One of `members`, written by its name only: EnumField would also take the stored number."""
+
+    default_error_messages = {"invalid_choice": _('"{input}" is not a valid choice. Use one of: {names}.')}
+
+    def __init__(self, enum, members, **kwargs):
+        self.members = {member.name: member.value for member in members}
+        super().__init__(enum, **kwargs)
 
     def to_internal_value(self, data):
-        if not isinstance(data, str) or data not in self.enum.__members__:
-            self.fail("invalid_choice", input=data)
-        return self.enum[data].value
+        if not isinstance(data, str) or data not in self.members:
+            self.fail("invalid_choice", input=data, names=", ".join(self.members))
+        return self.members[data]
 
 
 class GiddReleaseRevisionSerializer(serializers.ModelSerializer):
@@ -418,9 +432,12 @@ class GiddReleaseRevisionSerializer(serializers.ModelSerializer):
     CAUSES = (Crisis.CRISIS_TYPE.CONFLICT, Crisis.CRISIS_TYPE.DISASTER)
     CATEGORIES = (Figure.FIGURE_CATEGORY_TYPES.IDPS, Figure.FIGURE_CATEGORY_TYPES.NEW_DISPLACEMENT)
 
+    # Only catches typing mistakes; it is not the range of years a release covers.
+    MIN_YEAR = 1900
+
     iso3 = serializers.CharField(write_only=True)
-    cause = EnumNameField(enum=Crisis.CRISIS_TYPE)
-    category = EnumNameField(enum=Figure.FIGURE_CATEGORY_TYPES)
+    cause = EnumNameField(enum=Crisis.CRISIS_TYPE, members=CAUSES)
+    category = EnumNameField(enum=Figure.FIGURE_CATEGORY_TYPES, members=CATEGORIES)
 
     class Meta:
         model = GiddReleaseRevision
@@ -429,30 +446,28 @@ class GiddReleaseRevisionSerializer(serializers.ModelSerializer):
     def _countries_by_iso3(self) -> dict:
         # Loaded once per save and shared by every row (the context is the root serializer's).
         if "countries_by_iso3" not in self.context:
-            self.context["countries_by_iso3"] = {
-                iso3.upper(): country
-                for country in Country.objects.filter(iso3__isnull=False).only("id", "iso3")
-                if (iso3 := country.iso3)
-            }
+            countries = self.context["countries_by_iso3"] = {}
+            for country in Country.objects.exclude(iso3__isnull=True).exclude(iso3="").only("id", "iso3"):
+                iso3 = country.iso3.upper()
+                # ISO3 is not unique in the database: None marks a code that several countries share.
+                countries[iso3] = None if iso3 in countries else country
         return self.context["countries_by_iso3"]
 
     def validate_iso3(self, iso3):
         iso3 = iso3.strip().upper()
         if iso3 not in self._countries_by_iso3():
             raise serializers.ValidationError(gettext("Unknown ISO3: %s.") % iso3)
+        if self._countries_by_iso3()[iso3] is None:
+            raise serializers.ValidationError(gettext("Several countries in Helix have the ISO3 %s.") % iso3)
         return iso3
 
-    def validate_cause(self, cause):
-        if cause not in self.CAUSES:
-            raise serializers.ValidationError(gettext("Only Conflict and Disaster figures can be revised."))
-        return cause
-
-    def validate_category(self, category):
-        if category not in self.CATEGORIES:
-            raise serializers.ValidationError(gettext("Only IDPs and Internal Displacements figures can be revised."))
-        return category
-
-    # TODO(A10.1.3): validate year against the range the release covers, once that range is defined.
+    def validate_year(self, year):
+        max_year = timezone.now().year
+        if not self.MIN_YEAR <= year <= max_year:
+            raise serializers.ValidationError(
+                gettext("The year must be between %(min)s and %(max)s.") % {"min": self.MIN_YEAR, "max": max_year}
+            )
+        return year
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
@@ -471,7 +486,12 @@ class GiddReleaseRevisionsSaveSerializer(serializers.Serializer):
     release = serializers.PrimaryKeyRelatedField(queryset=GiddRelease.objects.select_for_update())
     revisions = GiddReleaseRevisionSerializer(many=True, allow_empty=False)
     # Blank keeps the release's current note.
-    revision_note = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    revision_note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        max_length=RELEASE_TEXT_MAX_LENGTH,
+    )
 
     def validate_release(self, release):
         if not release.can_edit_revisions():

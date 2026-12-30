@@ -6,17 +6,20 @@ which cause it covers, which sheets it carries, how it should be cited. The GeoJ
 carries the same text as a single string; `rows_to_text` renders the row form for it.
 """
 
+import datetime
 import typing
+
+from openpyxl.cell import WriteOnlyCell
+
+from apps.gidd.models import GiddRelease
+from utils.common import get_valid_xml_string
 
 Rows = typing.List[typing.List[str]]
 
 SOURCE_ROW = "SOURCE: Internal Displacement Monitoring Centre (IDMC)"
 CONTACT_ROW = "CONTACT: ch.datainfo@idmc.ch"
 
-CITATION_URL = "https://www.internal-displacement.org/database/displacement-data/"
-
-DATABASE_NAME = "Global Internal Displacement Database"
-DATABASE_NAME_DISASTERS = "Global Internal Displacement Database - Disasters"
+CITATION_INTRO = "All derived work from IDMC data could cite IDMC following this example:"
 
 
 # --- description ---------------------------------------------------------------------------
@@ -125,27 +128,50 @@ COVERAGE_DISASTERS_ONLY = (
 )
 
 
-def citation_row(database: str = DATABASE_NAME) -> str:
-    return (
-        "All derived work from IDMC data could cite IDMC following this example: Internal Displacement "
-        f"Monitoring Centre. {database}. IDMC (2026). Available at: "
-        f"{CITATION_URL} (Accessed: [date of access])."
-    )
+def authored_text(text: typing.Optional[str]) -> str:
+    """Text an Admin typed on a release, without the control characters a workbook refuses.
+
+    openpyxl raises on them, so one pasted into a release would break every export.
+    """
+    return get_valid_xml_string(text, escape=False).strip()
+
+
+def append_rows(worksheet, rows: Rows) -> None:
+    """Append README rows to a write-only sheet as plain text.
+
+    openpyxl stores a string starting with "=" as a formula, so a note such as "=== New ===" would
+    open as an error, and "=HYPERLINK(...)" as a live link in a public file.
+    """
+    for row in rows:
+        cells = []
+        for value in row:
+            if isinstance(value, str) and value.startswith("="):
+                cell = WriteOnlyCell(worksheet, value=value)
+                cell.data_type = "s"
+                value = cell
+            cells.append(value)
+        worksheet.append(cells)
 
 
 def preamble_block(
     title: str,
     filename: str,
     extracted_on: str,
-    last_update: str,
+    release: typing.Optional[GiddRelease],
     description: Rows,
     definitions: Rows,
     coverage: str,
     license_row: str = LICENSE_ROW,
-    citation: typing.Optional[str] = None,
-    version: typing.Optional[str] = None,
+    show_version: bool = False,
 ) -> Rows:
-    """Everything from TITLE down to CONTACT, in the order every GIDD README publishes it."""
+    """Everything from TITLE down to CONTACT, in the order every GIDD README publishes it.
+
+    `release` is the live release: LAST UPDATE, README VERSION and CITATION all describe it. With no
+    live release the header says so for the date and leaves the other two out.
+    """
+    last_update = release.release_date.strftime("%B %d, %Y") if release else "NA"
+    version = authored_text(release.version) if release and show_version else ""
+    citation = authored_text(release.citation) if release else ""
     return [
         [f"TITLE: {title}"],
         [],
@@ -169,9 +195,7 @@ def preamble_block(
         [],
         [coverage],
         [],
-        ["CITATION:"],
-        [citation or citation_row()],
-        [],
+        *([["CITATION:"], [f"{CITATION_INTRO} {citation}"], []] if citation else []),
         [CONTACT_ROW],
     ]
 
@@ -179,6 +203,24 @@ def preamble_block(
 def data_description_block(name: str) -> Rows:
     """The heading that introduces the field list for one sheet of the workbook."""
     return [[], [f"DATA DESCRIPTION: {name}"], []]
+
+
+# changelog
+def _long_date(date: datetime.date) -> str:
+    return f"{date:%B} {date.day}, {date.year}"
+
+
+def changelog_block() -> Rows:
+    """One row per published, visible release, newest first."""
+    return [
+        ["CHANGELOG"],
+        [],
+        ["Version", "Date", "Notes"],
+        *[
+            [authored_text(release.version), _long_date(release.release_date), authored_text(release.notes)]
+            for release in GiddRelease.published_in_gidd()
+        ],
+    ]
 
 
 # --- displacement export, README version 4 --------------------------------------------------

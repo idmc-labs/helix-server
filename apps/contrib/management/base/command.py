@@ -524,21 +524,24 @@ class BaseImportCommand(BaseCommand):
             out_path = options["make_template"]
             for warning in self.template_warnings():
                 self.stderr.write(self.style.WARNING(f"WARNING {warning}"))
-            write_template(
-                out_path,
-                title=self.template_title(),
-                metadata=self.template_metadata(),
-                data_sheet=self.DATA_SHEET,
-                columns=self.import_columns(),
-                lookups=self.lookups,
-                clear_token=self.CLEAR_TOKEN,
-                required_columns=self.required_create_columns(),
-                column_types=self.column_types(),
-                column_notes=self.column_notes(),
-                update_only=self.update_only,
-                match_columns=self.match_column_names,
-                usage=self.template_usage(),
-            )
+            try:
+                write_template(
+                    out_path,
+                    title=self.template_title(),
+                    metadata=self.template_metadata(),
+                    data_sheet=self.DATA_SHEET,
+                    columns=self.import_columns(),
+                    lookups=self.lookups,
+                    clear_token=self.CLEAR_TOKEN,
+                    required_columns=self.required_create_columns(),
+                    column_types=self.column_types(),
+                    column_notes=self.column_notes(),
+                    update_only=self.update_only,
+                    match_columns=self.match_column_names,
+                    usage=self.template_usage(),
+                )
+            except OSError as e:
+                raise CommandError(f"Could not write the template: {e}")
             self.stdout.write(self.style.SUCCESS(f"Template written to {out_path}"))
             return
 

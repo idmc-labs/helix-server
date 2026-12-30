@@ -90,6 +90,8 @@ COMMON_OVERRIDE_SETTINGS = dict(
     BROKER_BACKEND=BROKER_BACKEND,
     CELERY_TASK_ALWAYS_EAGER=CELERY_TASK_ALWAYS_EAGER,
     CELERY_EAGER_PROPAGATES=CELERY_EAGER_PROPAGATES,
+    # NOTE: A publish run refreshes this cache, and tasks run eagerly here. Cache tests turn it back on.
+    GIDD_EXPORT_CACHE_DISABLED=True,
     AWS_S3_ENDPOINT_URL=getattr(settings, "AWS_S3_PROXIES", {}).get("http", getattr(settings, "AWS_S3_ENDPOINT_URL", None)),
 )
 

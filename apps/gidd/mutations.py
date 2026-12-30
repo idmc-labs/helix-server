@@ -20,7 +20,11 @@ from .serializers import (
     GiddReleaseUpdateSerializer,
     ReleaseMetadataSerializer,
 )
-from .tasks import GiddRunRefused, start_gidd_update_run
+from .tasks import (
+    GiddRunRefused,
+    start_gidd_update_run,
+    trigger_gidd_export_cache_refresh,
+)
 
 
 class GiddUpdateData(graphene.Mutation):
@@ -144,6 +148,10 @@ class UpdateGiddRelease(graphene.Mutation):
             if errors := mutation_is_not_valid(serializer):
                 return UpdateGiddRelease(errors=errors, ok=False)
             instance = serializer.save()
+            # NOTE: The exports print this metadata but it is not in the cache key, so the files must be cleared.
+            # A draft is not published in any export, so its edits refresh nothing.
+            if instance.is_live:
+                trigger_gidd_export_cache_refresh(clear=True)
         return UpdateGiddRelease(result=instance, errors=None, ok=True)
 
 
@@ -179,6 +187,9 @@ class SaveGiddReleaseRevisions(graphene.Mutation):
                 return SaveGiddReleaseRevisions(errors=errors, ok=False)
             deleted = list(serializer.validated_data["release"].revisions.order_by("pk"))
             revisions = serializer.save()
+            # NOTE: Same rule as UpdateGiddRelease: only live release edits refresh the cache.
+            if serializer.validated_data["release"].is_live:
+                trigger_gidd_export_cache_refresh(clear=True)
         return SaveGiddReleaseRevisions(result=revisions, deleted_result=deleted, errors=None, ok=True)
 
 

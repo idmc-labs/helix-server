@@ -103,6 +103,13 @@ There are custom management commands available to facilitate specific tasks.
 ```
 > NOTE: For developers only. Sets `is_visible_in_gidd` on any release, then clears the whole GIDD export cache and warms it again. Use `./manage.py gidd_helper clients` to list the active client ids.
 
+### Refresh the GIDD export cache by hand
+```bash
+./manage.py gidd_helper clear --yes
+./manage.py gidd_helper warmup --internal
+```
+> NOTE: Saving the live release or its revisions, and publishing data, already do this in the background. A System Admin runs it by hand after correcting a country name or region, which the README revision tables read from the country.
+
 ### Testing in development machine
 Feel free to test in your style. Here, the ```test-docker-compose.yml``` doesn't persist data from test.
 ```

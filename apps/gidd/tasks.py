@@ -1,8 +1,10 @@
 import datetime
 import logging
 
+from django.conf import settings
 from django.contrib.postgres.aggregates.general import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
+from django.core.management import call_command
 from django.db import connection, models, transaction
 from django.db.models import (
     Case,
@@ -775,6 +777,17 @@ GIDD_GENERATION_TIMEOUT = 60 * 5
 GIDD_GENERATION_LOCK_KEY = "update_gidd_data"
 GIDD_GENERATION_LOCK_TTL = GIDD_GENERATION_TIMEOUT + 60 * 5
 
+# Export cache refresh configuration
+# @tngorra: Are these values appropriate for the GIDD export cache refresh?
+GIDD_CACHE_REFRESH_TIMEOUT = 60 * 30  # 30 minutes
+GIDD_CACHE_REFRESH_LOCK_KEY = "refresh_gidd_export_cache"
+# NOTE: Keep the lock TTL longer than the task timeout to allow a buffer
+# for worker shutdown and prevent premature lock expiration.
+GIDD_CACHE_REFRESH_LOCK_TTL = GIDD_CACHE_REFRESH_TIMEOUT + 60 * 5
+GIDD_CACHE_REFRESH_RETRY_DELAY = 30
+# Allow retries long enough to outlast a refresh lock left behind by a killed worker.
+GIDD_CACHE_REFRESH_MAX_RETRIES = 2 * GIDD_CACHE_REFRESH_LOCK_TTL // GIDD_CACHE_REFRESH_RETRY_DELAY
+
 
 def _all_country_event_code_cte():
     """An event's codes across ALL its countries.
@@ -876,6 +889,56 @@ def update_gidd_data(log_id):
     if _generate_gidd_data(log_id=log_id) is False:
         StatusLog.objects.filter(id=log_id).update(status=StatusLog.Status.FAILED, completed_at=timezone.now())
         logger.error("Another GIDD generation is already running; refused to run concurrently.")
+    elif StatusLog.objects.filter(id=log_id, status=StatusLog.Status.SUCCESS).exists():
+        # NOTE: Warm only. The cache key holds the time of the last successful run, so a new run changes
+        # every key and the old files are never served again.
+        trigger_gidd_export_cache_refresh(clear=False)
+
+
+@redis_lock(GIDD_CACHE_REFRESH_LOCK_KEY, GIDD_CACHE_REFRESH_LOCK_TTL)
+def _refresh_gidd_export_cache(clear):
+    # NOTE: A failed clear is not caught, because stale files would stay public. redis_lock turns the error
+    # into False, and the task retries as if the lock was held.
+    if clear:
+        call_command("gidd_helper", "clear", "--yes")
+    try:
+        call_command("gidd_helper", "warmup", "--internal")
+    except Exception:
+        # NOTE: A failed warmup is not retried: the next download builds the missing file.
+        logger.error("Failed to warm the GIDD export cache.", exc_info=True)
+
+
+@celery_app.task(
+    bind=True,
+    soft_time_limit=GIDD_CACHE_REFRESH_TIMEOUT,
+    time_limit=GIDD_CACHE_REFRESH_TIMEOUT + 60,
+    default_retry_delay=GIDD_CACHE_REFRESH_RETRY_DELAY,
+    max_retries=GIDD_CACHE_REFRESH_MAX_RETRIES,
+)
+def refresh_gidd_export_cache(self, clear):
+    """Warm the GIDD export cache, clearing it first when published metadata changed under the same key.
+
+    One refresh at a time: a warmup that started before an edit may still save files built from the
+    old values, so the refresh for that edit has to clear after the running one has ended.
+    """
+    if _refresh_gidd_export_cache(clear) is not False:
+        return
+    if clear:
+        # NOTE: Clear now so the old values are not served while waiting. The running refresh may still save
+        # old files after this, so the retry clears again, under the lock.
+        try:
+            call_command("gidd_helper", "clear", "--yes")
+        except Exception:
+            logger.error("Failed to clear the GIDD export cache; retrying.", exc_info=True)
+    raise self.retry()
+
+
+def trigger_gidd_export_cache_refresh(clear):
+    """Refresh the export cache in the background, once the current transaction (if any) is committed."""
+    if settings.GIDD_EXPORT_CACHE_DISABLED:
+        return
+    # NOTE: After the commit, or the worker could rebuild the files from the values before the edit.
+    transaction.on_commit(lambda: refresh_gidd_export_cache.delay(clear=clear))
 
 
 def start_gidd_update_run(release_id, user, run_async=True) -> StatusLog:

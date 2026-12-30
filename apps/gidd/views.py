@@ -39,6 +39,7 @@ from .models import (
     GiddDisplacement,
     GiddEventDisplacement,
     GiddFigure,
+    GiddRelease,
     IdpsSaddEstimate,
     PublicFigureAnalysis,
     StatusLog,
@@ -414,13 +415,12 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                 title="Global Internal Displacement Database (GIDD) - Disasters",
                 filename="IDMC_GIDD_Disasters_Internal_Displacement_Data",
                 extracted_on=datetime.now().strftime("%B %d, %Y"),
-                last_update=StatusLog.last_release_date(),
+                release=GiddRelease.get_live(),
                 description=readme_blocks.description_rows(),
                 # This workbook holds disaster flows alone, so it neither defines conflict
                 # displacement nor claims the conflict coverage the other exports do.
                 definitions=readme_blocks.definition_rows(covers_conflict=False),
                 coverage=readme_blocks.COVERAGE_DISASTERS_ONLY,
-                citation=readme_blocks.citation_row(readme_blocks.DATABASE_NAME_DISASTERS),
             ),
             *readme_blocks.data_description_block("1_Disaster_Displacement_data"),
         ]
@@ -467,11 +467,14 @@ class DisasterViewSet(ListOnlyViewSetMixin):
         readme_text_3 = [
             [],
             # No 2_Context_Displacement_data sheet here, so the intro must not point at one.
-            *historical_revisions_block(cause="Disaster", category="Internal Displacements"),
+            # NOTE: Only disaster flows are listed, because this workbook holds no other figures.
+            *historical_revisions_block(
+                cause=Crisis.CRISIS_TYPE.DISASTER,
+                category=Figure.FIGURE_CATEGORY_TYPES.NEW_DISPLACEMENT,
+            ),
         ]
 
-        for item in readme_text_3:
-            ws2.append(item)
+        readme_blocks.append_rows(ws2, readme_text_3)
         return wb
 
     @extend_schema(
@@ -709,10 +712,10 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
                 title="Global Internal Displacement Database (GIDD)",
                 filename="IDMC_Internal_Displacement_Conflict-Violence_Disasters",
                 extracted_on=datetime.now().strftime("%B %d, %Y"),
-                last_update=StatusLog.last_release_date(),
+                release=GiddRelease.get_live(),
+                show_version=True,
                 # README version 4 revised the shared prose for this export alone: it reports
                 # through 2024, states the year-end IDPs rule, and documents the API.
-                version="4",
                 description=[[], [readme_blocks.DISPLACEMENT_DESCRIPTION]],
                 definitions=readme_blocks.DISPLACEMENT_DEFINITIONS,
                 coverage=readme_blocks.COVERAGE_ALL_CAUSES,
@@ -869,31 +872,10 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
 
         readme_text_6 = historical_revisions_block(context_tab="2_Context_Displacement_data")
         ws4.append([])
-        for item in readme_text_6:
-            ws4.append(item)
+        readme_blocks.append_rows(ws4, readme_text_6)
 
         ws4.append([])
-        readme_text_7 = [
-            ["CHANGELOG"],
-            [],
-            ["Version", "Date", "Notes"],
-            [
-                "4",
-                "September 1, 2026",
-                "This release includes updates from the Historical data revision project. All IDP stock figures "
-                "for 2008–2016 have been updated in the September 2026 release. Because every IDPs figure was "
-                "updated, only Internal Displacements changes are listed in Figures reviewed.",
-            ],
-            [
-                "3.1",
-                "May 12, 2026",
-                "Added Q2 2026 revision round (13 figures). Standardized Disasters -> Disaster in revision tables.",
-            ],
-            ["3.0", "May 13, 2025", "Added May 2025 revision round (61 figures)."],
-            ["2.0", "Jan 2025", "Added January 2025 revision round (24 figures)."],
-        ]
-        for item in readme_text_7:
-            ws4.append(item)
+        readme_blocks.append_rows(ws4, readme_blocks.changelog_block())
 
         return wb
 
@@ -1111,7 +1093,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                     title="Disasters Global Internal Displacement Database (GIDD)",
                     filename=filename,
                     extracted_on=now,
-                    last_update=StatusLog.last_release_date(),
+                    release=GiddRelease.get_live(),
                     description=readme_blocks.description_rows(),
                     definitions=readme_blocks.definition_rows(),
                     coverage=readme_blocks.COVERAGE_ALL_CAUSES,
@@ -1291,7 +1273,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                 title="Disasters Global Internal Displacement Database (GIDD)",
                 filename=filename,
                 extracted_on=timezone.now().strftime("%B %d, %Y"),
-                last_update=StatusLog.last_release_date(),
+                release=GiddRelease.get_live(),
                 description=readme_blocks.description_rows(),
                 definitions=readme_blocks.definition_rows(),
                 coverage=readme_blocks.COVERAGE_ALL_CAUSES,
@@ -1346,8 +1328,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
             *historical_revisions_block(context_tab="2_Context_Displacement_data"),
         ]
 
-        for item in data_description_3:
-            ws3.append(item)
+        readme_blocks.append_rows(ws3, data_description_3)
 
         qs = qs.filter(
             locations_coordinates__isnull=False,

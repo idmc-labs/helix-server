@@ -13,12 +13,28 @@ MAX_SHEET_ROW = 1048576
 
 
 def _iter_sheet(file, data_sheet: str, *, data_only: bool) -> typing.Iterator[typing.Tuple]:
-    """The rows of the data sheet, or of the active sheet when no sheet has that name."""
+    """The rows of the data sheet, or of the only sheet when a workbook has just one."""
     from openpyxl import load_workbook
 
     workbook = load_workbook(file, read_only=True, data_only=data_only)
-    worksheet = workbook[data_sheet] if data_sheet in workbook.sheetnames else workbook.active
-    # Neither a chart sheet nor a missing sheet (None) has rows.
+    names = workbook.sheetnames
+    if not names:
+        # openpyxl finds no sheets in the "Strict Open XML" variant that Excel can also save.
+        raise CommandError("No sheet could be read. Save the file again as an 'Excel Workbook (.xlsx)'.")
+    matches = [name for name in names if name.strip().lower() == data_sheet.lower()]
+    if data_sheet in matches:
+        name = data_sheet
+    elif len(matches) == 1:
+        name = matches[0]
+    elif matches:
+        raise CommandError(f"Several sheets are named like '{data_sheet}': {DISPLAY_SEP.join(matches)}. Keep only one.")
+    elif len(names) == 1:
+        name = names[0]
+    else:
+        # Reading whichever sheet was open last could import the wrong rows in silence.
+        raise CommandError(f"No sheet is named '{data_sheet}'. Sheets in the file: {DISPLAY_SEP.join(names)}.")
+    worksheet = workbook[name]
+    # A chart sheet has no rows.
     if not hasattr(worksheet, "iter_rows"):
         raise CommandError(f"The file has no worksheet to read. Put the rows in a sheet named '{data_sheet}'.")
     # The size stored in the file can be wrong, and openpyxl would drop every cell outside it in silence.

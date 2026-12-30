@@ -8,9 +8,8 @@ from django.utils import timezone
 from apps.country.models import Country
 from apps.crisis.models import Crisis
 from apps.entry.models import Figure
-from apps.gidd.management.commands.backfill_gidd_releases import REVISIONS
+from apps.gidd.management.commands.backfill_gidd_releases import REVISION_NOTE_SEPTEMBER_2026, REVISIONS
 from apps.gidd.models import GiddRelease, GiddReleaseRevision, StatusLog
-from apps.gidd.readme_revisions import SEPTEMBER_2026_NOTE
 from utils.factories import CountryFactory, CountryRegionFactory, MonitoringSubRegionFactory, UserFactory
 from utils.tests import HelixTestCase
 
@@ -77,7 +76,10 @@ class TestBackfillGiddReleases(HelixTestCase):
         self._backfill()
         with_citation = set(GiddRelease.objects.exclude(citation="").values_list("version", flat=True))
         self.assertEqual(with_citation, {"3.1", "4"})
-        self.assertIn("IDMC (2026)", GiddRelease.objects.get(version="4").citation)
+        citation = GiddRelease.objects.get(version="4").citation
+        self.assertIn("IDMC (2026)", citation)
+        # The exports print the intro sentence themselves.
+        self.assertNotIn("All derived work", citation)
 
     def test_runs_are_grouped_by_cycle_retries_and_failures_included(self):
         cycle = [
@@ -135,7 +137,7 @@ class TestBackfillGiddReleases(HelixTestCase):
     def test_only_release_4_gets_the_revision_note(self):
         self._backfill()
         notes = dict(GiddRelease.objects.exclude(revision_note=None).values_list("version", "revision_note"))
-        self.assertEqual(notes, {"4": SEPTEMBER_2026_NOTE})
+        self.assertEqual(notes, {"4": REVISION_NOTE_SEPTEMBER_2026})
 
     def test_rerunning_fails_and_changes_nothing(self):
         self._backfill()
