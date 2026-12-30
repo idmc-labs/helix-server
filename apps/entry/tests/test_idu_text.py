@@ -21,7 +21,7 @@ from apps.entry.utils import (
     to_ordinal,
 )
 from apps.event.models import OtherSubType
-from apps.organization.models import OrganizationKind
+from apps.organization.models import SourceSubType
 from apps.users.enums import USER_ROLE
 from utils.factories import (
     DisasterSubTypeFactory,
@@ -36,21 +36,21 @@ def geo(identifier, display_name):
     return {"identifier": FigureLocation.IDENTIFIER[identifier], "display_name": display_name}
 
 
-gov = [{"name": "Ministry", "organization_kind": "National Government", "source_type": "Government"}]
+gov = [{"name": "Ministry", "source_sub_type": "National Government", "source_type": "Government"}]
 gov2 = [
-    {"name": "A", "organization_kind": "National Government", "source_type": "Government"},
-    {"name": "B", "organization_kind": "Local Authorities", "source_type": "Government"},
+    {"name": "A", "source_sub_type": "National Government", "source_type": "Government"},
+    {"name": "B", "source_sub_type": "Local Authorities", "source_type": "Government"},
 ]
-media = [{"name": "El Capital", "organization_kind": "Media", "source_type": "Media"}]
-iom = [{"name": "International Organization for Migration (IOM)", "organization_kind": None}]
+media = [{"name": "El Capital", "source_sub_type": "Media", "source_type": "Media"}]
+iom = [{"name": "International Organization for Migration (IOM)", "source_sub_type": None}]
 two_named = [
-    {"name": "the Red Cross", "organization_kind": None},
-    {"name": "UNHCR", "organization_kind": None},
+    {"name": "the Red Cross", "source_sub_type": None},
+    {"name": "UNHCR", "source_sub_type": None},
 ]
 three_named = [
-    {"name": "the Red Cross", "organization_kind": None},
-    {"name": "UNHCR", "organization_kind": None},
-    {"name": "IOM", "organization_kind": None},
+    {"name": "the Red Cross", "source_sub_type": None},
+    {"name": "UNHCR", "source_sub_type": None},
+    {"name": "IOM", "source_sub_type": None},
 ]
 
 # The distinct idu_name values used across the frontend cases, keyed by the
@@ -610,8 +610,8 @@ class TestIDUCoreGenerator(TestCase):
                     "geo_locations": [geo("ORIGIN", "Beira, Mozambique")],
                     **self.disaster("13"),
                     "sources": [
-                        {"name": "Ministry", "organization_kind": "National Government", "source_type": "Government"},
-                        {"name": "El Capital", "organization_kind": "Media", "source_type": "Media"},
+                        {"name": "Ministry", "source_sub_type": "National Government", "source_type": "Government"},
+                        {"name": "El Capital", "source_sub_type": "Media", "source_type": "Media"},
                     ],
                     "start_date": "2025-07-04",
                 },
@@ -876,9 +876,7 @@ class TestIDUCoreGenerator(TestCase):
                 "quantifier": Figure.QUANTIFIER.EXACT,
                 "geo_locations": [geo("ORIGIN", "Beira, Mozambique")],
                 **self.disaster("13"),
-                "sources": [
-                    {"name": "City of Beira", "organization_kind": "Local Authorities", "source_type": "Government"}
-                ],
+                "sources": [{"name": "City of Beira", "source_sub_type": "Local Authorities", "source_type": "Government"}],
                 "start_date": "2025-07-04",
             }
         )
@@ -1011,7 +1009,7 @@ class TestIDUHelpers(TestCase):
         self.assertEqual(format_source([]), "")
         self.assertEqual(format_source(gov), "national authorities")
         self.assertEqual(
-            format_source([{"name": "City Hall", "organization_kind": "Local Authorities", "source_type": "Government"}]),
+            format_source([{"name": "City Hall", "source_sub_type": "Local Authorities", "source_type": "Government"}]),
             "local authorities",
         )
         self.assertEqual(format_source(gov2), "local authorities and national authorities")
@@ -1019,7 +1017,7 @@ class TestIDUHelpers(TestCase):
         self.assertEqual(format_source(iom), "International Organization for Migration (IOM)")
         self.assertEqual(format_source(two_named), "the Red Cross and UNHCR")
         self.assertEqual(format_source(three_named), "the Red Cross, UNHCR, and IOM")
-        self.assertEqual(format_source([{"organization_kind": "Academia"}]), "")
+        self.assertEqual(format_source([{"source_sub_type": "Academia"}]), "")
 
     def test_format_date_range(self):
         self.assertIsNone(format_date_range(None, None))
@@ -1100,8 +1098,8 @@ class TestIDUGenerateMutation(HelixGraphQLTestCase):
     def setUp(self):
         self.editor = create_user_with_role(USER_ROLE.MONITORING_EXPERT.name)
         self.force_login(self.editor)
-        self.org_kind_gov = get_subtype("Government", "National Government")
-        self.org_gov = OrganizationFactory.create(name="Ministry", organization_kind=self.org_kind_gov)
+        self.sub_type_gov = get_subtype("Government", "National Government")
+        self.org_gov = OrganizationFactory.create(name="Ministry", source_sub_type=self.sub_type_gov)
         self.disaster_sub_type = DisasterSubTypeFactory.create(idu_name="flooding")
         self.mutation = """
             mutation MyMutation($data: IDUGenerateInputType!) {
@@ -1177,7 +1175,7 @@ class TestIDUSourceSubtypes(HelixTestCase):
         sources = [
             OrganizationFactory.create(
                 name=f"Org {i}",
-                organization_kind=OrganizationKind.objects.get(source_type__name=type_name, name=subtype_name),
+                source_sub_type=SourceSubType.objects.get(source_type__name=type_name, name=subtype_name),
             ).id
             for i, (type_name, subtype_name) in enumerate(subtypes)
         ]

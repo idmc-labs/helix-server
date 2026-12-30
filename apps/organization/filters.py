@@ -2,7 +2,7 @@ import django_filters
 from django.db.models import Case, Exists, Max, Min, OuterRef, Subquery, When
 
 from apps.country.models import Country
-from apps.organization.models import Organization, OrganizationKind, SourceType
+from apps.organization.models import Organization, OrganizationKind, SourceSubType, SourceType
 from utils.filters import (
     AcceptsOrdering,
     IDListFilter,
@@ -16,6 +16,7 @@ class OrganizationFilter(AcceptsOrdering, MultiWordSearchFilterSet):
     countries = IDListFilter(method="filter_countries")
     categories = StringListFilter(method="filter_categories")
     organization_kinds = IDListFilter(method="filter_organization_kinds")
+    source_sub_types = IDListFilter(method="filter_source_sub_types")
     source_type_classifications = StringListFilter(method="filter_source_type_classifications")
     order_country_first = IDListFilter(method="filter_order_country_first")
     exclude_deleted = django_filters.BooleanFilter(method="filter_exclude_deleted")
@@ -43,11 +44,16 @@ class OrganizationFilter(AcceptsOrdering, MultiWordSearchFilterSet):
             return qs
         return qs.filter(organization_kind__in=value)
 
+    def filter_source_sub_types(self, qs, name, value):
+        if not value:
+            return qs
+        return qs.filter(source_sub_type__in=value)
+
     def filter_source_type_classifications(self, qs, name, value):
         if not value:
             return qs
         levels = [SourceType.SOURCE_TYPE_CLASSIFICATION.get(item).value for item in value]
-        return qs.filter(organization_kind__source_type__level__in=levels)
+        return qs.filter(source_sub_type__source_type__level__in=levels)
 
     def filter_exclude_deleted(self, qs, name, value):
         # Archived organizations are shown unless a caller asks otherwise, and the asking
@@ -97,6 +103,14 @@ class SourceTypeFilter(django_filters.FilterSet):
 
     class Meta:
         model = SourceType
+        fields = []
+
+
+class SourceSubTypeFilter(django_filters.FilterSet):
+    ids = IDListFilter(field_name="id")
+
+    class Meta:
+        model = SourceSubType
         fields = []
 
 

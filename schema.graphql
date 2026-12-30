@@ -3087,6 +3087,12 @@ enum ORGANIZATION_CATEGORY {
   OTHER
 }
 
+enum ORGANIZATION_RELIABILITY {
+  LOW
+  MEDIUM
+  HIGH
+}
+
 input OrganizationCreateInputType {
   oldId: String
   versionId: String
@@ -3095,7 +3101,7 @@ input OrganizationCreateInputType {
   shortName: String
   category: ORGANIZATION_CATEGORY!
   methodology: String!
-  organizationKind: ID
+  sourceSubType: ID
   parent: ID
   countries: [ID!]
 }
@@ -3105,16 +3111,17 @@ input OrganizationFilterDataInputType {
   countries: [ID!]
   categories: [String!]
   organizationKinds: [ID!]
+  sourceSubTypes: [ID!]
   sourceTypeClassifications: [String!]
   orderCountryFirst: [ID!]
   excludeDeleted: Boolean
 }
 
 input OrganizationKindCreateInputType {
-  sourceType: ID!
   oldId: String
   versionId: String
   name: String!
+  reliability: ORGANIZATION_RELIABILITY
 }
 
 input OrganizationKindFilterDataInputType {
@@ -3137,16 +3144,17 @@ type OrganizationKindObjectType {
   lastModifiedBy: UserType
   versionId: String
   name: String!
-  sourceType: SourceTypeObjectType!
+  reliability: ORGANIZATION_RELIABILITY
   organizations(filters: OrganizationFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): OrganizationListType
+  reliabilityDisplay: EnumDescription
 }
 
 input OrganizationKindUpdateInputType {
   id: ID!
-  sourceType: ID
   oldId: String
   versionId: String
   name: String
+  reliability: ORGANIZATION_RELIABILITY
 }
 
 type OrganizationListType {
@@ -3169,7 +3177,8 @@ type OrganizationType {
   shortName: String
   category: ORGANIZATION_CATEGORY
   countries: [CountryType!]!
-  organizationKind: OrganizationKindObjectType
+  sourceSubType: SourceSubTypeObjectType
+  organizationKind: OrganizationKindObjectType @deprecated(reason: "Use sourceSubType.")
   methodology: String
   parent: OrganizationType
   contacts(filters: ContactFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): ContactListType
@@ -3187,7 +3196,7 @@ input OrganizationUpdateInputType {
   shortName: String
   category: ORGANIZATION_CATEGORY
   methodology: String
-  organizationKind: ID
+  sourceSubType: ID
   parent: ID
   countries: [ID!]
 }
@@ -3490,6 +3499,7 @@ type Query {
   organization(id: ID!): OrganizationType
   organizationList(filters: OrganizationFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): OrganizationListType
   sourceTypeList(filters: SourceTypeFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): SourceTypeListType
+  sourceSubTypeList(filters: SourceSubTypeFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): SourceSubTypeListType
   organizationKind(id: ID!): OrganizationKindObjectType
   organizationKindList(filters: OrganizationKindFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): OrganizationKindListType
   attachment(id: ID!): AttachmentType
@@ -4010,6 +4020,29 @@ type SourcePreviewType {
   contextualUpdate: [ContextualUpdateType!]!
   statusDisplay: EnumDescription
   hulkUuid: UUID
+}
+
+input SourceSubTypeFilterDataInputType {
+  ids: [ID!]
+}
+
+type SourceSubTypeListType {
+  results: [SourceSubTypeObjectType!]
+  totalCount: Int
+  page: Int
+  pageSize: Int
+}
+
+type SourceSubTypeObjectType {
+  id: ID!
+  oldId: String
+  createdAt: DateTime!
+  modifiedAt: DateTime!
+  createdBy: UserType
+  lastModifiedBy: UserType
+  versionId: String
+  name: String!
+  sourceType: SourceTypeObjectType!
 }
 
 input SourceTypeFilterDataInputType {

@@ -86,12 +86,19 @@ class SourceTypeFactory(DjangoModelFactory):
     level = SourceType.SOURCE_TYPE_CLASSIFICATION.LEVEL_3
 
 
+class SourceSubTypeFactory(DjangoModelFactory):
+    class Meta:
+        model = "organization.SourceSubType"
+
+    name = factory.Sequence(lambda n: "Source subtype %d" % n)
+    source_type = factory.SubFactory(SourceTypeFactory)
+
+
 class OrganizationKindFactory(DjangoModelFactory):
     class Meta:
         model = "organization.OrganizationKind"
 
     name = factory.Faker("company_suffix")
-    source_type = factory.SubFactory(SourceTypeFactory)
 
 
 class OrganizationFactory(DjangoModelFactory):

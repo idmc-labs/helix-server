@@ -10,7 +10,7 @@ from apps.entry.models import Figure
 from apps.extraction.filters import FigureExtractionFilterSet
 from apps.organization.models import SourceType
 from apps.users.enums import USER_ROLE
-from utils.factories import EventFactory, FigureFactory, OrganizationFactory, OrganizationKindFactory
+from utils.factories import EventFactory, FigureFactory, OrganizationFactory, SourceSubTypeFactory
 from utils.tests import HelixGraphQLTestCase, create_user_with_role
 
 LEVEL = SourceType.SOURCE_TYPE_CLASSIFICATION
@@ -24,13 +24,13 @@ class TestFigureSourceTypeClassification(HelixGraphQLTestCase):
         media = SourceType.objects.create(name="Media (test)", level=LEVEL.LEVEL_3)
 
         def source(source_type):
-            kind = OrganizationKindFactory.create(source_type=source_type)
-            return OrganizationFactory.create(organization_kind=kind)
+            sub_type = SourceSubTypeFactory.create(source_type=source_type)
+            return OrganizationFactory.create(source_sub_type=sub_type)
 
         cls.level_1 = source(government)
         cls.level_2 = source(civilians)
         cls.level_3 = source(media)
-        cls.no_kind = OrganizationFactory.create(organization_kind=None)
+        cls.no_type = OrganizationFactory.create(source_sub_type=None)
 
         event = EventFactory.create()
         common = dict(
@@ -51,14 +51,14 @@ class TestFigureSourceTypeClassification(HelixGraphQLTestCase):
         cls.only_high = figure(cls.level_1)
         cls.only_medium = figure(cls.level_2)
         cls.no_sources = figure()
-        cls.no_kind_only = figure(cls.no_kind)
+        cls.no_type_only = figure(cls.no_type)
         cls.figures = [
             cls.high_and_low,
             cls.high_and_medium,
             cls.only_high,
             cls.only_medium,
             cls.no_sources,
-            cls.no_kind_only,
+            cls.no_type_only,
         ]
 
     def _levels(self):
@@ -81,7 +81,7 @@ class TestFigureSourceTypeClassification(HelixGraphQLTestCase):
     def test_no_classification(self):
         levels = self._levels()
         self.assertIsNone(levels[self.no_sources.id])
-        self.assertIsNone(levels[self.no_kind_only.id])
+        self.assertIsNone(levels[self.no_type_only.id])
 
     def test_ordering(self):
         ids = [self.only_high.id, self.only_medium.id, self.high_and_low.id]

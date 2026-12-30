@@ -966,7 +966,7 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
         """The highest level number among the sources, which is the least reliable level."""
         return {
             "source_type_classification": Max(
-                "sources__organization_kind__source_type__level",
+                "sources__source_sub_type__source_type__level",
                 output_field=models.IntegerField(),
             ),
         }
@@ -1227,13 +1227,13 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
                     "sources__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True, output_field=models.CharField()
                 ),
                 sources_type=StringAgg(
-                    "sources__organization_kind__source_type__name",
+                    "sources__source_sub_type__source_type__name",
                     EXTERNAL_ARRAY_SEPARATOR,
                     distinct=True,
                     output_field=models.CharField(),
                 ),
                 sources_sub_type=StringAgg(
-                    "sources__organization_kind__name",
+                    "sources__source_sub_type__name",
                     EXTERNAL_ARRAY_SEPARATOR,
                     distinct=True,
                     output_field=models.CharField(),
@@ -1696,18 +1696,16 @@ class Entry(MetaInformationArchiveAbstractModel, models.Model):
                 max_fig_end=Max("figures__end_date"),
                 sources_name=StringAgg("figures__sources__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
                 source_types=StringAgg(
-                    "figures__sources__organization_kind__source_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                    "figures__sources__source_sub_type__source_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
                 ),
                 source_sub_types=StringAgg(
-                    "figures__sources__organization_kind__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                    "figures__sources__source_sub_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
                 ),
                 publishers_name=StringAgg("publishers__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
                 publisher_types=StringAgg(
-                    "publishers__organization_kind__source_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                    "publishers__source_sub_type__source_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
                 ),
-                publisher_sub_types=StringAgg(
-                    "publishers__organization_kind__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
-                ),
+                publisher_sub_types=StringAgg("publishers__source_sub_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
                 figures_count=models.Count("figures", distinct=True),
                 context_of_violences=StringAgg(
                     "figures__context_of_violence__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True

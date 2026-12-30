@@ -10,7 +10,7 @@ from utils.factories import (
     FigureFactory,
     FigureLocationFactory,
     OrganizationFactory,
-    OrganizationKindFactory,
+    SourceSubTypeFactory,
     SourceTypeFactory,
 )
 from utils.tests import HelixTestCase
@@ -221,10 +221,10 @@ class TestFigureExtractionSortKeys(HelixTestCase):
         )
 
         low = OrganizationFactory.create(
-            organization_kind=OrganizationKindFactory.create(source_type=SourceTypeFactory.create(level=LEVEL.LEVEL_3))
+            source_sub_type=SourceSubTypeFactory.create(source_type=SourceTypeFactory.create(level=LEVEL.LEVEL_3))
         )
         high = OrganizationFactory.create(
-            organization_kind=OrganizationKindFactory.create(source_type=SourceTypeFactory.create(level=LEVEL.LEVEL_1))
+            source_sub_type=SourceSubTypeFactory.create(source_type=SourceTypeFactory.create(level=LEVEL.LEVEL_1))
         )
         cls.fig_alpha.sources.set([low, high])
         cls.fig_beta.sources.set([high])

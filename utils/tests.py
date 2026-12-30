@@ -287,27 +287,25 @@ class CommonUtilTest(TestCase):
 
 
 def ensure_source_type_taxonomy():
-    """Insert IDMC's 7 source types and 20 subtypes (organization migration 0012), if not already there.
+    """Insert IDMC's 7 source types and 20 subtypes (organization migration 0013), if not already there.
 
-    Migration 0012 seeds them in the test database, but a test that flushes the database removes
+    The migration seeds them in the test database, but a test that flushes the database removes
     them for every test after it, so a test relying on them inserts them itself.
     """
     import importlib
 
-    from apps.organization.models import OrganizationKind, SourceType
+    from apps.organization.models import SourceSubType, SourceType
 
-    # The taxonomy data from 0012, inserted with the current models (0012's own function also sets the
-    # kind's reliability, removed in 0014).
-    taxonomy = importlib.import_module("apps.organization.migrations.0012_source_type").SOURCE_TYPE_TAXONOMY
-    for level, type_name, subtype_names in taxonomy:
+    taxonomy = importlib.import_module("apps.organization.migrations.0013_fill_source_sub_types").SOURCE_TYPE_TAXONOMY
+    for level, type_name, sub_type_names in taxonomy:
         source_type, _ = SourceType.objects.get_or_create(name=type_name, defaults={"level": level})
-        for subtype_name in subtype_names:
-            OrganizationKind.objects.get_or_create(name=subtype_name, source_type=source_type)
+        for name in sub_type_names:
+            SourceSubType.objects.get_or_create(name=name, source_type=source_type)
 
 
 def get_subtype(type_name, subtype_name):
-    """An organization kind (subtype) from IDMC's taxonomy, e.g. get_subtype("Government", "Other")."""
-    from apps.organization.models import OrganizationKind
+    """A source subtype from IDMC's taxonomy, e.g. get_subtype("Government", "Other")."""
+    from apps.organization.models import SourceSubType
 
     ensure_source_type_taxonomy()
-    return OrganizationKind.objects.get(source_type__name=type_name, name=subtype_name)
+    return SourceSubType.objects.get(source_type__name=type_name, name=subtype_name)

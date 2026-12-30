@@ -148,20 +148,20 @@ def format_source(sources: Optional[Sequence[Dict[str, Any]]]) -> str:
     """Sources of the subtypes in IDU_SOURCE_PHRASES collapse to fixed phrases in a fixed order;
     every other source keeps its own name. The fixed order makes output independent of input order.
 
-    Each source: {"name", "organization_kind" (subtype name), "source_type" (type name)}.
+    Each source: {"name", "source_sub_type", "source_type"}.
     """
     sources = list(sources or [])
 
-    def kind_of(source: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
-        return (source.get("source_type"), source.get("organization_kind"))
+    def type_of(source: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+        return (source.get("source_type"), source.get("source_sub_type"))
 
-    labels = [phrase for phrase, kind in IDU_SOURCE_PHRASES if any(kind_of(s) == kind for s in sources)]
-    collapsed = {kind for _, kind in IDU_SOURCE_PHRASES}
+    labels = [phrase for phrase, sub_type in IDU_SOURCE_PHRASES if any(type_of(s) == sub_type for s in sources)]
+    collapsed = {sub_type for _, sub_type in IDU_SOURCE_PHRASES}
 
     seen: typing.Set[str] = set()
     for source in sources:
         name = source.get("name")
-        if kind_of(source) in collapsed or name is None or name in seen:
+        if type_of(source) in collapsed or name is None or name in seen:
             continue
         seen.add(name)
         labels.append(name)
@@ -335,7 +335,7 @@ def generate_excerpt_idu_text(input_data: Dict[str, Any]) -> str:
 def _sources_from_ids(source_ids: Optional[Sequence[int]]) -> List[Dict[str, Optional[str]]]:
     if not source_ids:
         return []
-    organizations = Organization.objects.filter(id__in=source_ids).select_related("organization_kind__source_type")
+    organizations = Organization.objects.filter(id__in=source_ids).select_related("source_sub_type__source_type")
     by_id = {org.id: org for org in organizations}
     # Preserve the caller's order.
     result: List[Dict[str, Optional[str]]] = []
@@ -343,12 +343,12 @@ def _sources_from_ids(source_ids: Optional[Sequence[int]]) -> List[Dict[str, Opt
         org = by_id.get(int(source_id)) if source_id is not None else None
         if org is None:
             continue
-        kind = org.organization_kind
+        sub_type = org.source_sub_type
         result.append(
             {
                 "name": org.name,
-                "organization_kind": kind.name if kind else None,
-                "source_type": kind.source_type.name if kind and kind.source_type_id else None,
+                "source_sub_type": sub_type.name if sub_type else None,
+                "source_type": sub_type.source_type.name if sub_type else None,
             }
         )
     return result

@@ -5,14 +5,14 @@ from apps.contrib.management.base import (
     QualifiedFKByName,
 )
 from apps.country.models import Country
-from apps.organization.models import Organization, OrganizationKind
+from apps.organization.models import Organization, SourceSubType
 from apps.organization.serializers import OrganizationSerializer, OrganizationUpdateSerializer
 
 
 class Command(BaseImportCommand):
     help = (
         "Bulk create/update organizations from an .xlsx sheet. Use --make-template to generate the template, "
-        "prefilled with each organization's id, name and current kind."
+        "prefilled with each organization's id, name and current subtype."
     )
 
     model = Organization
@@ -24,11 +24,11 @@ class Command(BaseImportCommand):
 
     lookups = [
         EnumLookup("category", Organization.ORGANIZATION_CATEGORY),
-        # A kind is written "<source type> - <subtype>" (e.g. "Government - Other"): subtype names
+        # A subtype is written "<source type> - <subtype>" (e.g. "Government - Other"): the names
         # repeat across types ("Other" is under Government and Civilians).
         QualifiedFKByName(
-            "organization_kind",
-            OrganizationKind,
+            "source_sub_type",
+            SourceSubType,
             parent_lookup="source_type__name",
             child_lookup="name",
             separator=" - ",
@@ -53,7 +53,7 @@ class Command(BaseImportCommand):
             self._fill_template(options["make_template"])
 
     def _fill_template(self, path):
-        """Add each organization's id, name and current kind to the Data sheet, in
+        """Add each organization's id, name and current subtype to the Data sheet, in
         the format the import reads back. The other columns stay blank, so importing the sheet back leaves
         them unchanged."""
         from openpyxl import load_workbook
@@ -61,15 +61,15 @@ class Command(BaseImportCommand):
         workbook = load_workbook(path)
         sheet = workbook[self.DATA_SHEET]
         columns = [str(cell.value) for cell in sheet[1]]
-        separator = self.lookup_map["organization_kind"].separator
+        separator = self.lookup_map["source_sub_type"].separator
         qs = Organization.objects.order_by("id").values_list(
-            "id", "name", "organization_kind__source_type__name", "organization_kind__name"
+            "id", "name", "source_sub_type__source_type__name", "source_sub_type__name"
         )
-        for org_id, name, source_type, kind in qs.iterator(chunk_size=2000):
+        for org_id, name, source_type, sub_type in qs.iterator(chunk_size=2000):
             row = {
                 "id": org_id,
                 "name": name,
-                "organization_kind": f"{source_type}{separator}{kind}" if kind else None,
+                "source_sub_type": f"{source_type}{separator}{sub_type}" if sub_type else None,
             }
             sheet.append([row.get(column) for column in columns])
         workbook.save(path)

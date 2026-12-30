@@ -12,8 +12,8 @@ class TestTypeAndSubtypeInExports(HelixTestCase):
 
     def setUp(self):
         self.user = create_user_with_role(USER_ROLE.ADMIN.name)
-        self.city = OrganizationFactory.create(name="City", organization_kind=get_subtype("Government", "Local Authorities"))
-        self.paper = OrganizationFactory.create(name="Paper", organization_kind=get_subtype("Media", "Media"))
+        self.city = OrganizationFactory.create(name="City", source_sub_type=get_subtype("Government", "Local Authorities"))
+        self.paper = OrganizationFactory.create(name="Paper", source_sub_type=get_subtype("Media", "Media"))
         entry = EntryFactory.create()
         entry.publishers.set([self.paper])
         self.figure = FigureFactory.create(
@@ -45,10 +45,10 @@ class TestTypeAndSubtypeInExports(HelixTestCase):
 
 class TestSourceTypeClassificationFilter(HelixTestCase):
     def test_filters_by_the_level_of_the_source_type(self):
-        city = OrganizationFactory.create(organization_kind=get_subtype("Government", "Local Authorities"))
-        paper = OrganizationFactory.create(organization_kind=get_subtype("Media", "Media"))
-        ngo = OrganizationFactory.create(organization_kind=get_subtype("International NGOs", "International NGOs"))
-        OrganizationFactory.create(organization_kind=None)
+        city = OrganizationFactory.create(source_sub_type=get_subtype("Government", "Local Authorities"))
+        paper = OrganizationFactory.create(source_sub_type=get_subtype("Media", "Media"))
+        ngo = OrganizationFactory.create(source_sub_type=get_subtype("International NGOs", "International NGOs"))
+        OrganizationFactory.create(source_sub_type=None)
 
         def found(*levels):
             return set(OrganizationFilter(data={"source_type_classifications": levels}).qs)
