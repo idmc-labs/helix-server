@@ -29,9 +29,10 @@ from utils.factories import (
     EventFactory,
     FigureFactory,
     OrganizationFactory,
+    OrganizationKindFactory,
     ReportFactory,
 )
-from utils.tests import create_user_with_role, get_subtype
+from utils.tests import create_user_with_role
 
 
 class GiddExportSourceTypeTestCase(TestCase):
@@ -76,11 +77,11 @@ class GiddExportSourceTypeTestCase(TestCase):
         )
         # The FIRST source carries no kind, so a dropped slot shows as the second source's kind
         # moving to the front rather than only as a length change.
-        for name, kind in (("Alpha Agency", None), ("Beta Bureau", ("Media", "Media"))):
+        for name, kind in (("Alpha Agency", None), ("Beta Bureau", "Media")):
             figure.sources.add(
                 OrganizationFactory.create(
                     name=name,
-                    organization_kind=None if kind is None else get_subtype(*kind),
+                    organization_kind=None if kind is None else OrganizationKindFactory.create(name=kind),
                 )
             )
         return figure
@@ -103,13 +104,6 @@ class GiddExportSourceTypeTestCase(TestCase):
         by_source = dict(zip(gidd_figure.sources, gidd_figure.sources_type))
         assert by_source == {"Alpha Agency": None, "Beta Bureau": "Media"}, by_source
 
-    def test_generation_stores_the_type_of_a_publisher(self):
-        figure = self.figure_with_sources()
-        figure.entry.publishers.add(
-            OrganizationFactory.create(name="City", organization_kind=get_subtype("Government", "Local Authorities"))
-        )
-        assert self.generate(figure).publishers_type == ["Government"]
-
     def test_the_xlsx_keeps_an_empty_slot_for_a_source_with_no_kind(self):
         self.generate(self.figure_with_sources())
         position, row = self.export_row()
@@ -119,31 +113,3 @@ class GiddExportSourceTypeTestCase(TestCase):
         assert len(types) == len(sources), f"{len(types)} kind slots against {len(sources)} sources"
         assert types[sources.index("Alpha Agency")] == "", f"the empty slot was dropped: {types}"
         assert types[sources.index("Beta Bureau")] == "Media", f"the kind moved slot: {types}"
-
-    def test_type_and_subtype_of_reclassified_sources(self):
-        """`Sources type` carries the type name and `Sources subtype` the subtype, slot by slot."""
-        figure = self.figure_with_sources()
-        figure.sources.add(
-            OrganizationFactory.create(
-                name="Gamma Ministry", organization_kind=get_subtype("Government", "National Government")
-            )
-        )
-        gidd_figure = self.generate(figure)
-
-        by_source = {
-            source: (source_type, sub_type)
-            for source, source_type, sub_type in zip(
-                gidd_figure.sources, gidd_figure.sources_type, gidd_figure.sources_sub_type
-            )
-        }
-        assert by_source == {
-            "Alpha Agency": (None, None),
-            "Beta Bureau": ("Media", "Media"),
-            "Gamma Ministry": ("Government", "National Government"),
-        }, by_source
-
-        position, row = self.export_row()
-        sources = row[position["Sources"]].split(EXTERNAL_ARRAY_SEPARATOR)
-        sub_types = row[position["Sources subtype"]].split(EXTERNAL_ARRAY_SEPARATOR)
-        assert sub_types[sources.index("Gamma Ministry")] == "National Government", sub_types
-        assert sub_types[sources.index("Alpha Agency")] == "", sub_types

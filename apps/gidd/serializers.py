@@ -484,7 +484,6 @@ class DisaggregationSerializer(serializers.ModelSerializer):
             "publishers",
             "sources",
             "sources_type",
-            "sources_sub_type",
             "is_housing_destruction",
             "displacement_occurred",
             "displacement_occurred_name",
