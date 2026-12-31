@@ -304,7 +304,7 @@ class CodeLookup(BaseLookup):
 class QualifiedFKByName(BaseLookup):
     """
     Resolves a foreign key for a hierarchical lookup written as 'Parent<separator>Child'
-    (e.g. an org disambiguated by country, or a source subtype by its source type).
+    (e.g. an org disambiguated by country).
     Matches the full key string against the DB. A row with no child is keyed on the parent alone.
     """
 
