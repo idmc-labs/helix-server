@@ -270,7 +270,7 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
             "id",
             "modified_at",
             "role",
-            "sources_reliability",
+            "source_type_classification",
             "stock_date",
             "stock_reporting_date",
             "term",
@@ -322,23 +322,6 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
             AFTER: _("After"),
             DURING: _("During"),
             UNKNOWN: _("Unknown"),
-        }
-
-    class SOURCES_RELIABILITY(enum.Enum):
-        LOW = 0
-        MEDIUM = 1
-        HIGH = 2
-        LOW_TO_HIGH = 3
-        LOW_TO_MEDIUM = 4
-        MEDIUM_TO_HIGH = 5
-
-        __labels__ = {
-            LOW: _("Low"),
-            MEDIUM: _("Medium"),
-            HIGH: _("High"),
-            LOW_TO_HIGH: _("Low to high"),
-            LOW_TO_MEDIUM: _("Low to medium"),
-            MEDIUM_TO_HIGH: _("Medium to high"),
         }
 
     class FIGURE_CATEGORY_TYPES(enum.Enum):
@@ -979,48 +962,12 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
         }
 
     @classmethod
-    def annotate_sources_reliability(cls):
-        from apps.organization.models import OrganizationKind
-
+    def annotate_source_type_classification(cls):
+        """The highest level number among the sources, which is the least reliable level."""
         return {
-            "lowest_source_reliability": models.Min(
-                "sources__organization_kind__reliability", output_field=models.IntegerField()
-            ),
-            "highest_source_reliability": models.Max(
-                "sources__organization_kind__reliability", output_field=models.IntegerField()
-            ),
-            "sources_reliability": Case(
-                When(
-                    lowest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.LOW.value,
-                    highest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.LOW.value,
-                    then=Value(Figure.SOURCES_RELIABILITY.LOW),
-                ),
-                When(
-                    lowest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.MEDIUM.value,
-                    highest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.MEDIUM.value,
-                    then=Value(Figure.SOURCES_RELIABILITY.MEDIUM),
-                ),
-                When(
-                    lowest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.HIGH.value,
-                    highest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.HIGH.value,
-                    then=Value(Figure.SOURCES_RELIABILITY.HIGH),
-                ),
-                When(
-                    lowest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.LOW.value,
-                    highest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.HIGH.value,
-                    then=Value(Figure.SOURCES_RELIABILITY.LOW_TO_HIGH),
-                ),
-                When(
-                    lowest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.MEDIUM.value,
-                    highest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.HIGH.value,
-                    then=Value(Figure.SOURCES_RELIABILITY.MEDIUM_TO_HIGH),
-                ),
-                When(
-                    lowest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.LOW.value,
-                    highest_source_reliability=OrganizationKind.ORGANIZATION_RELIABILITY.MEDIUM.value,
-                    then=Value(Figure.SOURCES_RELIABILITY.LOW_TO_MEDIUM),
-                ),
-                output_field=models.CharField(),
+            "source_type_classification": Max(
+                "sources__source_sub_type__source_type__level",
+                output_field=models.IntegerField(),
             ),
         }
 
@@ -1141,6 +1088,7 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
     @classmethod
     def get_figure_excel_sheets_data(cls, figures: models.QuerySet):
         from apps.crisis.models import Crisis
+        from apps.organization.models import SourceType
 
         headers = OrderedDict(
             id="ID",
@@ -1190,7 +1138,8 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
             publishers_name="Publishers",
             sources_name="Sources",
             sources_type="Sources type",
-            sources_reliability="Sources reliability",
+            sources_sub_type="Sources subtype",
+            source_type_classification="Source type classification",
             sources_methodology="Sources methodology",
             source_excerpt="Source excerpt",
             entry_url_or_document_url="Source url",
@@ -1240,7 +1189,7 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
         values = (
             figures.annotate(
                 **Figure.annotate_stock_and_flow_dates(),
-                **Figure.annotate_sources_reliability(),
+                **Figure.annotate_source_type_classification(),
                 hulk_uuid=models.F("hulkfigure__uuid"),
                 centroid_lat=RawSQL("country_country.centroid[2]", params=()),
                 centroid_lon=RawSQL("country_country.centroid[1]", params=()),
@@ -1278,7 +1227,13 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
                     "sources__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True, output_field=models.CharField()
                 ),
                 sources_type=StringAgg(
-                    "sources__organization_kind__name",
+                    "sources__source_sub_type__source_type__name",
+                    EXTERNAL_ARRAY_SEPARATOR,
+                    distinct=True,
+                    output_field=models.CharField(),
+                ),
+                sources_sub_type=StringAgg(
+                    "sources__source_sub_type__name",
                     EXTERNAL_ARRAY_SEPARATOR,
                     distinct=True,
                     output_field=models.CharField(),
@@ -1354,7 +1309,9 @@ class Figure(MetaInformationArchiveAbstractModel, UUIDAbstractModel, FigureDisag
                 "category": get_enum_label("category", Figure.FIGURE_CATEGORY_TYPES),
                 "displacement_occurred": get_enum_label("displacement_occurred", Figure.DISPLACEMENT_OCCURRED),
                 "figure_cause": get_enum_label("figure_cause", Crisis.CRISIS_TYPE),
-                "sources_reliability": get_enum_label("sources_reliability", Figure.SOURCES_RELIABILITY),
+                "source_type_classification": get_enum_label(
+                    "source_type_classification", SourceType.SOURCE_TYPE_CLASSIFICATION
+                ),
                 "source_document": generate_full_media_url(datum["source_document"], absolute=True),
                 "centroid": datum["centroid"],
                 "entry_link": urljoin(settings.FRONTEND_BASE_URL, f"entries/{datum['entry__id']}"),
@@ -1698,10 +1655,12 @@ class Entry(MetaInformationArchiveAbstractModel, models.Model):
             document__filetype_detail="Filetype detail",
             sources_name="Sources",
             source_types="Source types",
+            source_sub_types="Source subtypes",
             # Extra added fields
             old_id="Old ID",
             publishers_name="Publishers",
             publisher_types="Publisher types",
+            publisher_sub_types="Publisher subtypes",
             idmc_analysis="Trends and patterns of displacement to be highlighted",
             countries_iso3="ISO3s affected",
             categories="Figure categories",
@@ -1736,9 +1695,17 @@ class Entry(MetaInformationArchiveAbstractModel, models.Model):
                 max_fig_start=Max("figures__start_date"),
                 max_fig_end=Max("figures__end_date"),
                 sources_name=StringAgg("figures__sources__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
-                source_types=StringAgg("figures__sources__organization_kind__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
+                source_types=StringAgg(
+                    "figures__sources__source_sub_type__source_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                ),
+                source_sub_types=StringAgg(
+                    "figures__sources__source_sub_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                ),
                 publishers_name=StringAgg("publishers__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
-                publisher_types=StringAgg("publishers__organization_kind__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
+                publisher_types=StringAgg(
+                    "publishers__source_sub_type__source_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True
+                ),
+                publisher_sub_types=StringAgg("publishers__source_sub_type__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True),
                 figures_count=models.Count("figures", distinct=True),
                 context_of_violences=StringAgg(
                     "figures__context_of_violence__name", EXTERNAL_ARRAY_SEPARATOR, distinct=True

@@ -28,6 +28,7 @@ class TestFigureListHouseholdSizeFilter(HelixGraphQLTestCase):
             kwargs.setdefault("country", self.country)
             kwargs.setdefault("start_date", date(2024, 6, 1))
             kwargs.setdefault("role", Figure.ROLE.RECOMMENDED)
+            kwargs.setdefault("category", Figure.FIGURE_CATEGORY_TYPES.IDPS)
             kwargs.setdefault("unit", Figure.UNIT.HOUSEHOLD)
             kwargs.setdefault("household_size", 4.5)
             return FigureFactory.create(entry=entry, event=event, **kwargs)

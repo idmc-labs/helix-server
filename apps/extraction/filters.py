@@ -709,15 +709,15 @@ class FigureExtractionFilterSet(BaseFigureExtractionFilterSet):
 
             # NOTE: expensive annotation for ordering and filtering.
             # we can't use elif here as ordering params can be multiple; is it practical?
-            if "sources_reliability" in self.ordering_fields:
+            if "source_type_classification" in self.ordering_fields:
                 cte = With(
-                    Figure.objects.values("id").annotate(**Figure.annotate_sources_reliability()),
-                    name="figure_sources_reliability_agg",
+                    Figure.objects.values("id").annotate(**Figure.annotate_source_type_classification()),
+                    name="figure_source_type_classification_agg",
                 )
                 queryset = (
                     cte.join(queryset, id=cte.col.id, _join_type=LOUTER)
                     .with_cte(cte)
-                    .annotate(sources_reliability=cte.col.sources_reliability)
+                    .annotate(source_type_classification=cte.col.source_type_classification)
                 )
 
             stock_and_flow_annotations = {

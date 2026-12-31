@@ -9,6 +9,7 @@ from apps.contact.models import Contact
 from apps.crisis.models import Crisis
 from apps.entry.models import Figure, FigureLocation
 from apps.event.models import Event, EventCode
+from apps.organization.models import SourceType
 
 
 class AttachmentFactory(DjangoModelFactory):
@@ -75,6 +76,22 @@ class SummaryFactory(DjangoModelFactory):
 
     summary = factory.Faker("paragraph")
     country = factory.SubFactory(CountryFactory)
+
+
+class SourceTypeFactory(DjangoModelFactory):
+    class Meta:
+        model = "organization.SourceType"
+
+    name = factory.Sequence(lambda n: "Source type %d" % n)
+    level = SourceType.SOURCE_TYPE_CLASSIFICATION.LEVEL_3
+
+
+class SourceSubTypeFactory(DjangoModelFactory):
+    class Meta:
+        model = "organization.SourceSubType"
+
+    name = factory.Sequence(lambda n: "Source subtype %d" % n)
+    source_type = factory.SubFactory(SourceTypeFactory)
 
 
 class OrganizationKindFactory(DjangoModelFactory):

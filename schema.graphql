@@ -928,12 +928,6 @@ type CreateOrganization {
   result: OrganizationType
 }
 
-type CreateOrganizationKind {
-  errors: [GenericScalar!]
-  ok: Boolean
-  result: OrganizationKindObjectType
-}
-
 type CreateParkedItem {
   errors: [GenericScalar!]
   ok: Boolean
@@ -1186,12 +1180,6 @@ type DeleteOrganization {
   errors: [GenericScalar!]
   ok: Boolean
   result: OrganizationType
-}
-
-type DeleteOrganizationKind {
-  errors: [GenericScalar!]
-  ok: Boolean
-  result: OrganizationKindObjectType
 }
 
 type DeleteParkedItem {
@@ -2332,7 +2320,8 @@ type FigureType {
   flowStartDate: Date
   flowEndDate: Date
   geolocations: String
-  sourcesReliability: SOURCES_RELIABILITY
+  sourceTypeClassification: SOURCE_TYPE_CLASSIFICATION
+  sourceTypeClassificationDisplay: String
   reviewStatusDisplay: EnumDescription
   lastReviewCommentStatus: [FigureLastReviewCommentStatusType!]
   eventId: ID!
@@ -3005,9 +2994,6 @@ type Mutation {
   createOrganization(data: OrganizationCreateInputType!): CreateOrganization
   updateOrganization(data: OrganizationUpdateInputType!): UpdateOrganization
   deleteOrganization(id: ID!): DeleteOrganization
-  createOrganizationKind(data: OrganizationKindCreateInputType!): CreateOrganizationKind
-  updateOrganizationKind(data: OrganizationKindUpdateInputType!): UpdateOrganizationKind
-  deleteOrganizationKind(id: ID!): DeleteOrganizationKind
   exportOrganizations(filters: OrganizationFilterDataInputType!): ExportOrganizations
   createSummary(data: SummaryCreateInputType!): CreateSummary
   createContextualAnalysis(data: ContextualAnalysisCreateInputType!): CreateContextualAnalysis
@@ -3086,12 +3072,6 @@ enum ORGANIZATION_CATEGORY {
   OTHER
 }
 
-enum ORGANIZATION_RELIABILITY {
-  LOW
-  MEDIUM
-  HIGH
-}
-
 input OrganizationCreateInputType {
   oldId: String
   versionId: String
@@ -3100,7 +3080,7 @@ input OrganizationCreateInputType {
   shortName: String
   category: ORGANIZATION_CATEGORY!
   methodology: String!
-  organizationKind: ID
+  sourceSubType: ID
   parent: ID
   countries: [ID!]
 }
@@ -3109,49 +3089,10 @@ input OrganizationFilterDataInputType {
   search: String
   countries: [ID!]
   categories: [String!]
-  organizationKinds: [ID!]
+  sourceSubTypes: [ID!]
+  sourceTypeClassifications: [String!]
   orderCountryFirst: [ID!]
   excludeDeleted: Boolean
-}
-
-input OrganizationKindCreateInputType {
-  oldId: String
-  versionId: String
-  name: String!
-  reliability: ORGANIZATION_RELIABILITY
-}
-
-input OrganizationKindFilterDataInputType {
-  ids: [ID!]
-}
-
-type OrganizationKindListType {
-  results: [OrganizationKindObjectType!]
-  totalCount: Int
-  page: Int
-  pageSize: Int
-}
-
-type OrganizationKindObjectType {
-  id: ID!
-  oldId: String
-  createdAt: DateTime!
-  modifiedAt: DateTime!
-  createdBy: UserType
-  lastModifiedBy: UserType
-  versionId: String
-  name: String!
-  reliability: ORGANIZATION_RELIABILITY
-  organizations(filters: OrganizationFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): OrganizationListType
-  reliabilityDisplay: EnumDescription
-}
-
-input OrganizationKindUpdateInputType {
-  id: ID!
-  oldId: String
-  versionId: String
-  name: String
-  reliability: ORGANIZATION_RELIABILITY
 }
 
 type OrganizationListType {
@@ -3174,7 +3115,7 @@ type OrganizationType {
   shortName: String
   category: ORGANIZATION_CATEGORY
   countries: [CountryType!]!
-  organizationKind: OrganizationKindObjectType
+  sourceSubType: SourceSubTypeObjectType
   methodology: String
   parent: OrganizationType
   contacts(filters: ContactFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): ContactListType
@@ -3192,7 +3133,7 @@ input OrganizationUpdateInputType {
   shortName: String
   category: ORGANIZATION_CATEGORY
   methodology: String
-  organizationKind: ID
+  sourceSubType: ID
   parent: ID
   countries: [ID!]
 }
@@ -3494,8 +3435,8 @@ type Query {
   monitoringSubRegionList(filters: MonitoringSubRegionFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): MonitoringSubRegionListType
   organization(id: ID!): OrganizationType
   organizationList(filters: OrganizationFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): OrganizationListType
-  organizationKind(id: ID!): OrganizationKindObjectType
-  organizationKindList(filters: OrganizationKindFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): OrganizationKindListType
+  sourceTypeList(filters: SourceTypeFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): SourceTypeListType
+  sourceSubTypeList(filters: SourceSubTypeFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): SourceSubTypeListType
   attachment(id: ID!): AttachmentType
   excelExports(filters: ExcelExportFilterDataInputType, page: Int = 1, ordering: String, pageSize: Int): ExcelExportsListType
   client(id: ID!): ClientType
@@ -3954,13 +3895,10 @@ input ResourceUpdateInputType {
   countries: [ID!]
 }
 
-enum SOURCES_RELIABILITY {
-  LOW
-  MEDIUM
-  HIGH
-  LOW_TO_HIGH
-  LOW_TO_MEDIUM
-  MEDIUM_TO_HIGH
+enum SOURCE_TYPE_CLASSIFICATION {
+  LEVEL_1
+  LEVEL_2
+  LEVEL_3
 }
 
 type SetAssigneeToEvent {
@@ -4017,6 +3955,53 @@ type SourcePreviewType {
   contextualUpdate: [ContextualUpdateType!]!
   statusDisplay: EnumDescription
   hulkUuid: UUID
+}
+
+input SourceSubTypeFilterDataInputType {
+  ids: [ID!]
+}
+
+type SourceSubTypeListType {
+  results: [SourceSubTypeObjectType!]
+  totalCount: Int
+  page: Int
+  pageSize: Int
+}
+
+type SourceSubTypeObjectType {
+  id: ID!
+  oldId: String
+  createdAt: DateTime!
+  modifiedAt: DateTime!
+  createdBy: UserType
+  lastModifiedBy: UserType
+  versionId: String
+  name: String!
+  sourceType: SourceTypeObjectType!
+}
+
+input SourceTypeFilterDataInputType {
+  ids: [ID!]
+}
+
+type SourceTypeListType {
+  results: [SourceTypeObjectType!]
+  totalCount: Int
+  page: Int
+  pageSize: Int
+}
+
+type SourceTypeObjectType {
+  id: ID!
+  oldId: String
+  createdAt: DateTime!
+  modifiedAt: DateTime!
+  createdBy: UserType
+  lastModifiedBy: UserType
+  versionId: String
+  name: String!
+  level: SOURCE_TYPE_CLASSIFICATION!
+  levelDisplay: EnumDescription
 }
 
 input SummaryCreateInputType {
@@ -4262,12 +4247,6 @@ type UpdateOrganization {
   errors: [GenericScalar!]
   ok: Boolean
   result: OrganizationType
-}
-
-type UpdateOrganizationKind {
-  errors: [GenericScalar!]
-  ok: Boolean
-  result: OrganizationKindObjectType
 }
 
 type UpdateParkedItem {

@@ -68,7 +68,11 @@ readme_data_raw = [
     ("Publishers", "Publisher of the figure"),
     ("Sources", "Source of the figure"),
     ("Sources type", "Type of source"),
-    ("Sources reliability", "Reliability of the source "),
+    ("Sources subtype", "Subtype of source, within its type"),
+    (
+        "Source type classification",
+        "Lowest Source Type Classification among the figure's sources: Level 1 (highest), Level 2 or Level 3 (lowest)",
+    ),
     ("Sources methodology", "Methodology used by the source of the figure"),
     ("Source excerpt", "Source excerpt"),
     ("Source url", "Source url"),

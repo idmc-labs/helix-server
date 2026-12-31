@@ -1,12 +1,11 @@
 from apps.contrib.management.base import (
     BaseImportCommand,
     EnumLookup,
-    FKByName,
     M2MByName,
     QualifiedFKByName,
 )
 from apps.country.models import Country
-from apps.organization.models import Organization, OrganizationKind
+from apps.organization.models import Organization, SourceSubType
 from apps.organization.serializers import OrganizationSerializer, OrganizationUpdateSerializer
 
 
@@ -22,7 +21,14 @@ class Command(BaseImportCommand):
 
     lookups = [
         EnumLookup("category", Organization.ORGANIZATION_CATEGORY),
-        FKByName("organization_kind", OrganizationKind, "name"),
+        # Subtype names repeat across types, so a subtype is written as "<type> - <subtype>"
+        QualifiedFKByName(
+            "source_sub_type",
+            SourceSubType,
+            parent_lookup="source_type__name",
+            child_lookup="name",
+            separator=" - ",
+        ),
         # NOTE: Not used because "parent" is in EXTRA_EXCLUDED_FIELDS
         # organization names are not unique, so disambiguating as
         # "<org name> - <country name>"

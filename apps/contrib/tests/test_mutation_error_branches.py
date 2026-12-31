@@ -44,7 +44,6 @@ class TestMutationErrorBranches(HelixGraphQLTestCase):
             "deleteResource",
             "deleteResourceGroup",
             "deleteExtraction",
-            "deleteOrganizationKind",
             "deletePortfolio",
             "deleteReportComment",
         ):
@@ -61,7 +60,6 @@ class TestMutationErrorBranches(HelixGraphQLTestCase):
             ("updateResource", "does not exist"),
             ("updateResourceGroup", "does not exist"),
             ("updateExtraction", "does not exist"),
-            ("updateOrganizationKind", "does not exist"),
             ("updateUser", "not found"),
             ("updateClient", "does not exist"),
         ]
@@ -86,7 +84,6 @@ class TestMutationErrorBranches(HelixGraphQLTestCase):
             ("createActor", '{name: "Actor", country: "%s"}' % NONEXISTENT_ID, "country"),
             ("createContextOfViolence", '{name: ""}', "name"),
             ("createFigureTag", '{name: ""}', "name"),
-            ("createOrganizationKind", '{name: ""}', "name"),
             ("createResourceGroup", '{name: ""}', "name"),
             (
                 "createResource",
