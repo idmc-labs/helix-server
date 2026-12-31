@@ -244,6 +244,16 @@ def build_idps_sadd_estimates():
     IdpsSaddEstimate.objects.bulk_create(estimates)
 
 
+def sadd_missing_population():
+    """Countries and years whose estimates have no age groups."""
+    return list(
+        IdpsSaddEstimate.objects.filter(zero_to_four__isnull=True)
+        .order_by("country_name")
+        .values("iso3", "country_name")
+        .annotate(years=ArrayAgg("year", distinct=True, ordering="year"))
+    )
+
+
 def enum_label_text(value):
     """Text columns that store an enum's label got it implicitly: values()
     returns the enum member (django_enumfield converter) and TextField's
@@ -878,6 +888,7 @@ def _generate_gidd_data(log_id):
             StatusLog.objects.filter(id=log_id).update(
                 status=StatusLog.Status.SUCCESS,
                 completed_at=timezone.now(),
+                sadd_missing_population=sadd_missing_population(),
             )
         logger.info("GIDD data updated.")
     except Exception as e:

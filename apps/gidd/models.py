@@ -44,6 +44,8 @@ class StatusLog(models.Model):
     triggered_at = models.DateTimeField(verbose_name="Triggered at", auto_now_add=True)
     completed_at = models.DateTimeField(verbose_name="Completed at", null=True, blank=True)
     status = enum.EnumField(verbose_name=_("Status"), enum=Status, default=Status.PENDING)
+    # [{"iso3", "country_name", "years"}] of the SADD estimates published without age groups.
+    sadd_missing_population = models.JSONField(default=list, blank=True)
 
     # A run that died without flipping its status (killed worker: the transaction
     # rolls back but the PENDING log row survives) must not block triggers, and the
