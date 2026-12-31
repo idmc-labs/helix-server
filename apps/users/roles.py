@@ -44,6 +44,12 @@ ADMIN_MODELS = REGIONAL_COORDINATOR_MODELS | {
     PERMISSION_ENTITY.portfolio,
     PERMISSION_ENTITY.client,
     PERMISSION_ENTITY.hulkbulkimport,
+    PERMISSION_ENTITY.householdsize,
+}
+
+# NOTE: AHHS values are archived on edit and can never be deleted
+ADMIN_UNDELETABLE_MODELS = {
+    PERMISSION_ENTITY.householdsize,
 }
 
 # NOTE: To add custom permissions, add `bla_model` like `sign_off_model`.
@@ -51,7 +57,7 @@ PERMISSIONS = {
     USER_ROLE.ADMIN: {
         PERMISSION_ACTION.add: ADMIN_MODELS,
         PERMISSION_ACTION.change: ADMIN_MODELS,
-        PERMISSION_ACTION.delete: ADMIN_MODELS,
+        PERMISSION_ACTION.delete: ADMIN_MODELS - ADMIN_UNDELETABLE_MODELS,
         PERMISSION_ACTION.approve: {PERMISSION_ENTITY.report, PERMISSION_ENTITY.figure},
         PERMISSION_ACTION.sign_off: {PERMISSION_ENTITY.report, PERMISSION_ENTITY.event},
         PERMISSION_ACTION.assign: {PERMISSION_ENTITY.event},
@@ -61,6 +67,7 @@ PERMISSIONS = {
         PERMISSION_ACTION.update_pfa_visibility: {PERMISSION_ENTITY.report},
         PERMISSION_ACTION.update_gidd_data: {PERMISSION_ENTITY.gidd},
         PERMISSION_ACTION.update_release_meta_data: {PERMISSION_ENTITY.gidd},
+        PERMISSION_ACTION.upload: {PERMISSION_ENTITY.sadd_population},
     },
     USER_ROLE.REGIONAL_COORDINATOR: {
         PERMISSION_ACTION.add: REGIONAL_COORDINATOR_MODELS,
@@ -75,6 +82,7 @@ PERMISSIONS = {
         PERMISSION_ACTION.update_pfa_visibility: {PERMISSION_ENTITY.report},
         PERMISSION_ACTION.update_gidd_data: set(),
         PERMISSION_ACTION.update_release_meta_data: set(),
+        PERMISSION_ACTION.upload: set(),
     },
     USER_ROLE.MONITORING_EXPERT: {
         PERMISSION_ACTION.add: MONITORING_EXPERT_MODELS,
@@ -89,6 +97,7 @@ PERMISSIONS = {
         PERMISSION_ACTION.update_pfa_visibility: {PERMISSION_ENTITY.report},
         PERMISSION_ACTION.update_gidd_data: set(),
         PERMISSION_ACTION.update_release_meta_data: set(),
+        PERMISSION_ACTION.upload: set(),
     },
     USER_ROLE.DIRECTORS_OFFICE: {
         PERMISSION_ACTION.add: set(),
@@ -102,6 +111,7 @@ PERMISSIONS = {
         PERMISSION_ACTION.clear_self_assignee: set(),
         PERMISSION_ACTION.update_gidd_data: set(),
         PERMISSION_ACTION.update_release_meta_data: set(),
+        PERMISSION_ACTION.upload: set(),
     },
     USER_ROLE.REPORTING_TEAM: {
         PERMISSION_ACTION.add: {PERMISSION_ENTITY.report, PERMISSION_ENTITY.organization, PERMISSION_ENTITY.figuretag},
@@ -115,6 +125,7 @@ PERMISSIONS = {
         PERMISSION_ACTION.clear_self_assignee: set(),
         PERMISSION_ACTION.update_gidd_data: set(),
         PERMISSION_ACTION.update_release_meta_data: set(),
+        PERMISSION_ACTION.upload: set(),
     },
     USER_ROLE.GUEST: {
         PERMISSION_ACTION.add: set(),
@@ -128,5 +139,6 @@ PERMISSIONS = {
         PERMISSION_ACTION.clear_self_assignee: set(),
         PERMISSION_ACTION.update_gidd_data: set(),
         PERMISSION_ACTION.update_release_meta_data: set(),
+        PERMISSION_ACTION.upload: set(),
     },
 }

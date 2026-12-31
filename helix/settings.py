@@ -124,6 +124,9 @@ GIDD_EXPORT_CACHE_DISABLED = env("GIDD_EXPORT_CACHE_DISABLED")
 # Attachment Size Limits
 DJANGO_MAX_UPLOAD_SIZE = 20971520  # Size defined in bytes (20 MB)
 
+# The ingress refuses requests above 50 MiB, so a larger file never reaches this check.
+SADD_WPP_MAX_FILE_SIZE = 49 * 1024 * 1024
+
 S3_OBJECT_PRESIGNED_URL_TTL = 3600  # Size defined in seconds (60 Minutes)
 
 # Quick-start development settings - unsuitable for production

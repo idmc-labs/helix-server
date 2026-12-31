@@ -21,7 +21,7 @@ from apps.crisis.dataloaders import (
 from apps.entry.dataloaders import (
     FigureGeoLocationLoader,
     FigureLastReviewCommentStatusLoader,
-    FigureSourcesReliability,
+    FigureSourceTypeClassification,
     FigureTypologyLoader,
 )
 from apps.event.dataloaders import (
@@ -192,8 +192,8 @@ class GQLContext:
         return FigureGeoLocationLoader()
 
     @cached_property
-    def figure_sources_reliability_loader(self):
-        return FigureSourcesReliability()
+    def figure_source_type_classification_loader(self):
+        return FigureSourceTypeClassification()
 
     @cached_property
     def last_review_comment_status_loader(self):

@@ -10,6 +10,10 @@ are projected shows up as a test failure.
 import datetime
 from unittest.mock import patch
 
+from django.db import connection
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
+
 from apps.contrib.redis_client_track import create_client_track_cache_key
 from apps.crisis.models import Crisis
 from apps.entry.models import ExternalApiDump, Figure
@@ -669,6 +673,250 @@ class TestGiddDisaggregationFilterSet(GiddRestApiMixin, HelixAPITestCase):
         self.make_figure(2, cause=Crisis.CRISIS_TYPE.CONFLICT, violence=osv)
 
         self.assertEqual(self.filtered_ids(violence__in=str(osv.pk)), [2])
+
+
+DISAGGREGATION_URL = "/external-api/gidd/disaggregations/"
+
+DISAGGREGATION_FIELDS = [
+    "id",
+    "iso3",
+    "country_name",
+    "geographical_region_name",
+    "cause",
+    "cause_name",
+    "year",
+    "category",
+    "category_name",
+    "unit",
+    "unit_name",
+    "reported",
+    "household_size",
+    "total_figures",
+    "hazard_category",
+    "hazard_sub_category",
+    "hazard_type",
+    "hazard_sub_type",
+    "violence_type",
+    "other_event_sub_type",
+    "start_date",
+    "start_date_accuracy",
+    "start_date_accuracy_name",
+    "end_date",
+    "end_date_accuracy",
+    "end_date_accuracy_name",
+    "stock_date",
+    "stock_date_accuracy",
+    "stock_date_accuracy_name",
+    "stock_reporting_date",
+    "publishers",
+    "sources",
+    "sources_type",
+    "is_housing_destruction",
+    "displacement_occurred",
+    "displacement_occurred_name",
+    "locations_coordinates",
+    "locations_names",
+    "locations_accuracy",
+    "locations_accuracy_name",
+    "locations_type",
+    "locations_type_name",
+    "locations_pcode",
+    "locations_pcode_accuracy",
+    "locations_pcode_accuracy_name",
+    "locations_pcode_source",
+    "event_id",
+    "event_name",
+    "event_cause",
+    "event_cause_name",
+    "event_main_trigger",
+    "event_start_date",
+    "event_end_date",
+    "event_start_date_accuracy_name",
+    "event_end_date_accuracy_name",
+    "event_codes",
+]
+
+
+class TestGiddDisaggregationListRestApi(GiddRestApiMixin, HelixAPITestCase):
+    def setUp(self):
+        super().setUp()
+        self.disaster_event = GiddEvent.objects.create(
+            name="Afghanistan: Earthquake",
+            cause=Crisis.CRISIS_TYPE.DISASTER,
+            event_codes=[],
+            event_codes_type=[],
+            event_codes_iso3=[],
+        )
+        self.conflict_event = GiddEvent.objects.create(
+            name="Afghanistan: Conflict",
+            cause=Crisis.CRISIS_TYPE.CONFLICT,
+            event_codes=[],
+            event_codes_type=[],
+            event_codes_iso3=[],
+        )
+
+    def make_figure(
+        self,
+        figure_raw_id,
+        cause=Crisis.CRISIS_TYPE.DISASTER,
+        category=Figure.FIGURE_CATEGORY_TYPES.NEW_DISPLACEMENT,
+        country=None,
+        event=None,
+        **kwargs,
+    ):
+        country = country or self.country_afg
+        return GiddFigure.objects.create(
+            country=country,
+            iso3=country.iso3,
+            country_name=country.idmc_short_name,
+            year=DATA_YEAR,
+            cause=cause,
+            figure_raw_id=figure_raw_id,
+            gidd_event=event or (self.conflict_event if cause == Crisis.CRISIS_TYPE.CONFLICT else self.disaster_event),
+            unit=Figure.UNIT.PERSON,
+            category=category,
+            reported=100,
+            total_figures=100,
+            **kwargs,
+        )
+
+    def ids(self, payload):
+        return sorted(row["id"] for row in payload["results"])
+
+    def test_contract_and_values(self):
+        self.make_figure(
+            1,
+            cause=Crisis.CRISIS_TYPE.DISASTER,
+            disaster_type_name="Flood",
+            disaster_category_name="Natural",
+        )
+        payload = self.get_list(DISAGGREGATION_URL)
+        self.assert_envelope(payload, 1)
+        row = payload["results"][0]
+        self.assertEqual(list(row.keys()), DISAGGREGATION_FIELDS)
+
+        self.assertEqual(row["id"], 1)
+        self.assertEqual(row["iso3"], "AFG")
+        self.assertEqual(row["cause"], Crisis.CRISIS_TYPE.DISASTER.value)
+        self.assertEqual(row["cause_name"], "Disaster")
+        self.assertEqual(row["category"], Figure.FIGURE_CATEGORY_TYPES.NEW_DISPLACEMENT.value)
+        self.assertEqual(row["category_name"], "Internal Displacements")
+        self.assertEqual(row["hazard_type"], "Flood")
+        self.assertEqual(row["hazard_category"], "Natural")
+        self.assertEqual(row["event_name"], "Afghanistan: Earthquake")
+        self.assertEqual(row["event_cause"], Crisis.CRISIS_TYPE.DISASTER.value)
+        self.assertEqual(row["event_cause_name"], "Disaster")
+        self.assertEqual(row["event_codes"], [])
+
+    def test_a_registered_client_is_required(self):
+        self.make_figure(1)
+        response = self.client.get(DISAGGREGATION_URL)  # no client_id
+        self.assertEqual(response.status_code, 403, response.content)
+
+    def test_cause_filter_selects_only_its_cause(self):
+        self.make_figure(1, cause=Crisis.CRISIS_TYPE.DISASTER)
+        self.make_figure(2, cause=Crisis.CRISIS_TYPE.CONFLICT)
+        self.assertEqual(self.ids(self.get_list(DISAGGREGATION_URL, cause="conflict")), [2])
+        self.assertEqual(self.ids(self.get_list(DISAGGREGATION_URL, cause="disaster")), [1])
+
+    def test_category_filter_selects_only_its_category(self):
+        self.make_figure(1, category=Figure.FIGURE_CATEGORY_TYPES.NEW_DISPLACEMENT)
+        self.make_figure(2, category=Figure.FIGURE_CATEGORY_TYPES.IDPS)
+        # By name (case-insensitive) and by value, single and comma-separated.
+        self.assertEqual(self.ids(self.get_list(DISAGGREGATION_URL, category="new_displacement")), [1])
+        self.assertEqual(self.ids(self.get_list(DISAGGREGATION_URL, category="IDPS")), [2])
+        self.assertEqual(
+            self.ids(self.get_list(DISAGGREGATION_URL, category="NEW_DISPLACEMENT,IDPS")),
+            [1, 2],
+        )
+
+    def test_an_unknown_category_is_refused(self):
+        self.make_figure(1)
+        response = self.client.get(DISAGGREGATION_URL, {"client_id": self.CLIENT_CODE, "category": "NOT_A_CATEGORY"})
+        self.assertEqual(response.status_code, 400, response.content)
+
+    def test_disaster_type_filter_scopes_rows(self):
+        flood = DisasterTypeFactory.create(name="Flood")
+        storm = DisasterTypeFactory.create(name="Storm")
+        self.make_figure(1, disaster_type=flood)
+        self.make_figure(2, disaster_type=storm)
+        self.assertEqual(self.ids(self.get_list(DISAGGREGATION_URL, disaster_type__in=str(flood.pk))), [1])
+
+    def test_violence_filter_scopes_rows(self):
+        iac = ViolenceFactory.create(name="IAC")
+        osv = ViolenceFactory.create(name="OSV")
+        self.make_figure(1, cause=Crisis.CRISIS_TYPE.CONFLICT, violence=iac)
+        self.make_figure(2, cause=Crisis.CRISIS_TYPE.CONFLICT, violence=osv)
+        self.assertEqual(self.ids(self.get_list(DISAGGREGATION_URL, violence__in=str(osv.pk))), [2])
+
+    def test_iso3_filter_scopes_rows(self):
+        self.make_figure(1, country=self.country_afg)
+        self.make_figure(2, country=self.country_npl)
+        self.assertEqual(self.ids(self.get_list(DISAGGREGATION_URL, iso3__in="NPL")), [2])
+
+    def test_sorting_is_limited_to_the_indexed_columns(self):
+        self.make_figure(1)
+        for key in ("id", "iso3", "year", "-iso3", "iso3,-year"):
+            with self.subTest(ordering=key):
+                response = self.client.get(DISAGGREGATION_URL, {"client_id": self.CLIENT_CODE, "ordering": key})
+                self.assertEqual(response.status_code, 200, response.content)
+        for key in ("country_name", "total_figures", "not_a_column"):
+            with self.subTest(ordering=key):
+                response = self.client.get(DISAGGREGATION_URL, {"client_id": self.CLIENT_CODE, "ordering": key})
+                self.assertEqual(response.status_code, 400, response.content)
+
+    def test_the_id_is_the_figure_id_and_not_the_primary_key(self):
+        figure = self.make_figure(81377)
+        self.assertNotEqual(figure.pk, 81377)
+        self.assertEqual(self.ids(self.get_list(DISAGGREGATION_URL)), [81377])
+
+    def test_event_codes_are_those_of_the_figure_country(self):
+        event = GiddEvent.objects.create(
+            name="Two countries",
+            cause=Crisis.CRISIS_TYPE.DISASTER,
+            event_codes=["AFG-1", "NPL-1"],
+            event_codes_type=[EventCode.EVENT_CODE_TYPE.GLIDE_NUMBER.value] * 2,
+            event_codes_iso3=["AFG", "NPL"],
+        )
+        self.make_figure(1, event=event)
+        (row,) = self.get_list(DISAGGREGATION_URL)["results"]
+        self.assertEqual(row["event_codes"], [["AFG-1", "Glide Number"]])
+
+    def test_the_page_size_is_capped(self):
+        self.make_figure(1)
+        self.make_figure(2)
+        with override_settings(GIDD_REST_MAX_PAGE_SIZE=1):
+            payload = self.get_list(DISAGGREGATION_URL, limit=100000)
+        self.assertEqual((payload["count"], len(payload["results"])), (2, 1))
+
+    def test_only_json_is_returned(self):
+        self.make_figure(1)
+        response = self.client.get(DISAGGREGATION_URL, {"client_id": self.CLIENT_CODE}, HTTP_ACCEPT="text/html")
+        self.assertEqual(response["Content-Type"], "application/json")
+        response = self.client.get(DISAGGREGATION_URL, {"client_id": self.CLIENT_CODE, "format": "api"})
+        self.assertEqual(response.status_code, 404)
+
+    def test_every_order_ends_in_the_primary_key(self):
+        self.make_figure(1)
+        for params in ({}, {"ordering": "iso3"}, {"ordering": "-year"}, {"ordering": "id"}):
+            with self.subTest(params), CaptureQueriesContext(connection) as queries:
+                self.get_list(DISAGGREGATION_URL, **params)
+            (page,) = [q["sql"] for q in queries if "gidd_giddfigure" in q["sql"] and "ORDER BY" in q["sql"]]
+            order = page.split("ORDER BY")[1].split("LIMIT")[0]
+            self.assertIn('"gidd_giddfigure"."id"', order.split(",")[-1])
+
+    def test_the_same_request_pages_the_same_rows_in_the_same_order(self):
+        for raw_id in range(6):
+            self.make_figure(raw_id)
+        first = self.client.get(
+            DISAGGREGATION_URL, {"client_id": self.CLIENT_CODE, "ordering": "iso3", "limit": 3, "offset": 0}
+        ).json()
+        second = self.client.get(
+            DISAGGREGATION_URL, {"client_id": self.CLIENT_CODE, "ordering": "iso3", "limit": 3, "offset": 3}
+        ).json()
+        seen = [row["id"] for row in first["results"]] + [row["id"] for row in second["results"]]
+        self.assertEqual(len(seen), len(set(seen)), "a row came back on more than one page")
+        self.assertEqual(first["count"], 6)
 
 
 class TestGiddPublicFigureAnalysisRestApi(GiddRestApiMixin, HelixAPITestCase):

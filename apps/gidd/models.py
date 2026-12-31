@@ -9,6 +9,7 @@ from django_enumfield import enum
 
 from apps.contrib.commons import DATE_ACCURACY
 from apps.contrib.models import MetaInformationAbstractModel
+from apps.country.models import SaddPopulation
 from apps.crisis.models import Crisis
 from apps.entry.models import Entry, Figure
 from utils.fields import UnbleachedTextField
@@ -43,6 +44,8 @@ class StatusLog(models.Model):
     triggered_at = models.DateTimeField(verbose_name="Triggered at", auto_now_add=True)
     completed_at = models.DateTimeField(verbose_name="Completed at", null=True, blank=True)
     status = enum.EnumField(verbose_name=_("Status"), enum=Status, default=Status.PENDING)
+    # [{"iso3", "country_name", "years"}] of the SADD estimates published without age groups.
+    sadd_missing_population = models.JSONField(default=list, blank=True)
 
     # A run that died without flipping its status (killed worker: the transaction
     # rolls back but the PENDING log row survives) must not block triggers, and the
@@ -222,6 +225,28 @@ class IdpsSaddEstimate(models.Model):
         return self.iso3
 
 
+class GiddSaddPopulation(models.Model):
+    """Snapshot of active SaddPopulation rows for GIDD report years, rebuilt on each release."""
+
+    country = models.ForeignKey(
+        "country.Country",
+        related_name="gidd_sadd_populations",
+        on_delete=models.PROTECT,
+        verbose_name=_("Country"),
+    )
+    year = models.IntegerField(verbose_name=_("Year"))
+    sex = enum.EnumField(SaddPopulation.Sex, verbose_name=_("Sex"))
+
+    zero_to_four = models.IntegerField(verbose_name=_("0-4"))
+    five_to_eleven = models.IntegerField(verbose_name=_("5-11"))
+    twelve_to_seventeen = models.IntegerField(verbose_name=_("12-17"))
+    eighteen_to_fiftynine = models.IntegerField(verbose_name=_("18-59"))
+    sixty_plus = models.IntegerField(verbose_name=_("60+"))
+
+    def __str__(self):
+        return f"{self.country_id}-{self.year}-{self.sex}"
+
+
 class GiddEvent(MetaInformationAbstractModel):
     name = models.TextField(verbose_name=_("Event Name"))
     event_raw_id = models.IntegerField(null=True, blank=True)
@@ -339,6 +364,13 @@ class GiddEvent(MetaInformationAbstractModel):
     disaster_sub_type_name = models.CharField(max_length=256, blank=True, null=True)
     other_sub_type_name = models.CharField(max_length=256, blank=True, null=True)
     osv_sub_type_name = models.CharField(max_length=256, blank=True, null=True)
+
+    hazard_intensity_value = models.FloatField(null=True, blank=True)
+    hazard_intensity_unit = models.CharField(max_length=64, null=True, blank=True)
+    hazard_source_name = models.CharField(max_length=256, null=True, blank=True)
+    hazard_footprint_url = models.URLField(max_length=2048, null=True, blank=True)
+    hazard_footprint_id = models.CharField(max_length=256, null=True, blank=True)
+    hazard_footprint_geometry_type = models.CharField(max_length=64, null=True, blank=True)
 
     def __str__(self):
         return self.name
@@ -597,6 +629,14 @@ class GiddFigure(MetaInformationAbstractModel):
     other_sub_type_name = models.CharField(max_length=256, blank=True, null=True)
     osv_sub_type_name = models.CharField(max_length=256, blank=True, null=True)
 
+    class Meta:
+        # The sort keys of the disaggregation list, which publishes `figure_raw_id` as `id`.
+        indexes = [
+            models.Index(fields=["iso3"]),
+            models.Index(fields=["year"]),
+            models.Index(fields=["figure_raw_id"]),
+        ]
+
     def __str__(self):
         return self.iso3
 
@@ -746,6 +786,13 @@ class GiddEventDisplacement(models.Model):
         "event.DisasterSubType", null=True, blank=True, related_name="+", on_delete=models.PROTECT
     )
     hazard_sub_type_name = models.CharField(max_length=256, blank=True, null=True)
+
+    hazard_intensity_value = models.FloatField(null=True, blank=True)
+    hazard_intensity_unit = models.CharField(max_length=64, null=True, blank=True)
+    hazard_source_name = models.CharField(max_length=256, null=True, blank=True)
+    hazard_footprint_url = models.URLField(max_length=2048, null=True, blank=True)
+    hazard_footprint_id = models.CharField(max_length=256, null=True, blank=True)
+    hazard_footprint_geometry_type = models.CharField(max_length=64, null=True, blank=True)
 
     new_displacement = models.BigIntegerField(blank=True, null=True)
     new_displacement_rounded = models.BigIntegerField(blank=True, null=True)

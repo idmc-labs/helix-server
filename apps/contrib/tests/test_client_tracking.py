@@ -48,6 +48,7 @@ GIDD_API_URLS = [
     "/external-api/gidd/disasters/",
     "/external-api/gidd/displacements/",
     "/external-api/gidd/public-figure-analyses/",
+    "/external-api/gidd/disaggregations/",
     # GIDD exports
     "/external-api/gidd/disasters/disaster-export/",
     "/external-api/gidd/displacements/displacement-export/",

@@ -3,7 +3,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 from apps.users.enums import USER_ROLE
-from utils.factories import OrganizationFactory, OrganizationKindFactory
+from utils.factories import OrganizationFactory
 from utils.permissions import PERMISSION_DENIED_MESSAGE
 from utils.tests import HelixGraphQLTestCase, create_user_with_role
 
@@ -122,108 +122,6 @@ class TestDeleteOrganization(HelixGraphQLTestCase):
         self.assertEqual(content["data"]["deleteOrganization"]["result"]["id"], self.variables["id"])
 
     def test_invalid_organization_delete_by_guest(self) -> None:
-        guest = create_user_with_role(USER_ROLE.GUEST.name)
-        self.force_login(guest)
-        response = self.query(self.mutation, variables=self.variables)
-
-        content = json.loads(response.content)
-        self.assertIn(PERMISSION_DENIED_MESSAGE, content["errors"][0]["message"])
-
-
-class TestCreateOrganizationKind(HelixGraphQLTestCase):
-    def setUp(self) -> None:
-        self.mutation = """
-        mutation CreateOrganizationKind($input: OrganizationKindCreateInputType!) {
-            createOrganizationKind(data: $input) {
-                ok
-                errors
-                result {
-                    id
-                    name
-                }
-            }
-        }
-        """
-        self.input = {
-            "name": "Title1",
-        }
-
-    def test_valid_organization_kind_creation(self) -> None:
-        reviewer = create_user_with_role(USER_ROLE.MONITORING_EXPERT.name)
-        self.force_login(reviewer)
-        response = self.query(self.mutation, input_data=self.input)
-
-        content = json.loads(response.content)
-        self.assertIn(PERMISSION_DENIED_MESSAGE, content["errors"][0]["message"])
-
-    def test_invalid_organization_kind_creation_by_guest(self) -> None:
-        guest = create_user_with_role(USER_ROLE.GUEST.name)
-        self.force_login(guest)
-        response = self.query(self.mutation, input_data=self.input)
-
-        content = json.loads(response.content)
-        self.assertIn(PERMISSION_DENIED_MESSAGE, content["errors"][0]["message"])
-
-
-class TestUpdateOrganizationKind(HelixGraphQLTestCase):
-    def setUp(self) -> None:
-        self.organization_kind = OrganizationKindFactory.create()
-        self.mutation = """
-        mutation UpdateOrganizationKind($input: OrganizationKindUpdateInputType!) {
-            updateOrganizationKind(data: $input) {
-                ok
-                errors
-                result {
-                    id
-                    name
-                }
-            }
-        }
-        """
-        self.input = {"id": str(self.organization_kind.id), "name": "New1"}
-
-    def test_valid_organization_kind_update(self) -> None:
-        reviewer = create_user_with_role(USER_ROLE.MONITORING_EXPERT.name)
-        self.force_login(reviewer)
-        response = self.query(self.mutation, input_data=self.input)
-
-        content = json.loads(response.content)
-        self.assertIn(PERMISSION_DENIED_MESSAGE, content["errors"][0]["message"])
-
-    def test_invalid_organization_kind_update_by_guest(self) -> None:
-        guest = create_user_with_role(USER_ROLE.GUEST.name)
-        self.force_login(guest)
-        response = self.query(self.mutation, input_data=self.input)
-        content = json.loads(response.content)
-        self.assertIn(PERMISSION_DENIED_MESSAGE, content["errors"][0]["message"])
-
-
-class TestDeleteOrganizationKind(HelixGraphQLTestCase):
-    def setUp(self) -> None:
-        self.organization = OrganizationKindFactory.create()
-        self.mutation = """
-        mutation DeleteOrganizationKind($id: ID!) {
-            deleteOrganizationKind(id: $id) {
-                ok
-                errors
-                result {
-                    id
-                }
-            }
-        }
-        """
-        self.variables = {
-            "id": str(self.organization.id),
-        }
-
-    def test_valid_organization_kind_delete(self) -> None:
-        reviewer = create_user_with_role(USER_ROLE.MONITORING_EXPERT.name)
-        self.force_login(reviewer)
-        response = self.query(self.mutation, variables=self.variables)
-        content = json.loads(response.content)
-        self.assertIn(PERMISSION_DENIED_MESSAGE, content["errors"][0]["message"])
-
-    def test_invalid_organization_kind_delete_by_guest(self) -> None:
         guest = create_user_with_role(USER_ROLE.GUEST.name)
         self.force_login(guest)
         response = self.query(self.mutation, variables=self.variables)

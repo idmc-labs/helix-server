@@ -5,8 +5,8 @@ from datetime import datetime
 from django.contrib.postgres.aggregates.general import StringAgg
 from django.contrib.postgres.fields import ArrayField
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
-from django.db.models import Count, Exists, OuterRef, Subquery
+from django.db import models, transaction
+from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
 from django.db.models.query import QuerySet
 from django.db.models.sql.constants import LOUTER
 from django.utils import timezone
@@ -676,6 +676,120 @@ class Summary(MetaInformationArchiveAbstractModel, models.Model):
     summary = models.TextField(verbose_name=_("Summary"), blank=False)
 
 
+class SaddPopulation(ArchiveAbstractModel, MetaInformationAbstractModel):
+    class Sex(enum.Enum):
+        BOTH = 0
+        FEMALE = 1
+        MALE = 2
+
+        __labels__ = {
+            BOTH: _("Both"),
+            FEMALE: _("Female"),
+            MALE: _("Male"),
+        }
+
+    # Age band -> single ages. 100 is the UN's open group "100+".
+    AGE_BANDS = {
+        "zero_to_four": range(0, 5),
+        "five_to_eleven": range(5, 12),
+        "twelve_to_seventeen": range(12, 18),
+        "eighteen_to_fiftynine": range(18, 60),
+        "sixty_plus": range(60, 101),
+    }
+    AGE_BAND_FIELDS = tuple(AGE_BANDS)
+
+    ORDERING_ALLOWLIST = frozenset(
+        {
+            "country__idmc_short_name",
+            "year",
+            "sex",
+            "id",
+            "zero_to_four",
+            "five_to_eleven",
+            "twelve_to_seventeen",
+            "eighteen_to_fiftynine",
+            "sixty_plus",
+        }
+    )
+
+    country = models.ForeignKey(
+        "Country",
+        verbose_name=_("Country"),
+        related_name="sadd_populations",
+        on_delete=models.PROTECT,
+    )
+    year = models.IntegerField(verbose_name=_("Year"))
+    sex = enum.EnumField(Sex, verbose_name=_("Sex"))
+    is_active = models.BooleanField(verbose_name=_("Is active?"), default=True)
+
+    zero_to_four = models.IntegerField(verbose_name=_("0-4"))
+    five_to_eleven = models.IntegerField(verbose_name=_("5-11"))
+    twelve_to_seventeen = models.IntegerField(verbose_name=_("12-17"))
+    eighteen_to_fiftynine = models.IntegerField(verbose_name=_("18-59"))
+    sixty_plus = models.IntegerField(verbose_name=_("60+"))
+
+    class Meta:
+        permissions = (("upload_sadd_population", "Can upload SADD population data"),)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("country", "year", "sex"),
+                condition=models.Q(is_active=True),
+                name="unique_active_sadd_population",
+            )
+        ]
+
+    def __str__(self):
+        return f"PK:{self.pk}-Country:{self.country_id}-Year:{self.year}-Sex:{self.sex}"
+
+    @property
+    def total(self):
+        """Sum of all age bands. Age-band columns are non-null, so this is always an int."""
+        return sum(getattr(self, field) for field in self.AGE_BAND_FIELDS)
+
+    @classmethod
+    def get_excel_sheets_data(cls, user_id, filters):
+        from apps.country.filters import SaddPopulationFilter
+
+        class DummyRequest:
+            def __init__(self, user):
+                self.user = user
+
+        qs = SaddPopulationFilter(
+            data=filters,
+            request=DummyRequest(user=User.objects.get(id=user_id)),
+        ).qs
+
+        headers = OrderedDict(
+            country__iso3="ISO3",
+            country__region__name="Region Name",
+            country__idmc_short_name="Country",
+            year="Year",
+            sex="Sex",
+            is_active="Is active",
+            zero_to_four="0-4",
+            five_to_eleven="5-11",
+            twelve_to_seventeen="12-17",
+            eighteen_to_fiftynine="18-59",
+            sixty_plus="60+",
+        )
+        values = qs.order_by("country__idmc_short_name", "year", "sex").values(*headers.keys())
+
+        def transformer(datum):
+            sex = SaddPopulation.Sex.get(datum.get("sex"))
+
+            return {
+                **datum,
+                "sex": getattr(sex, "label", None),
+            }
+
+        return {
+            "headers": headers,
+            "data": values,
+            "formulae": None,
+            "transformer": transformer,
+        }
+
+
 class HouseholdSize(ArchiveAbstractModel, MetaInformationAbstractModel):
     # householdSizeList
     ORDERING_ALLOWLIST = frozenset(
@@ -716,10 +830,115 @@ class HouseholdSize(ArchiveAbstractModel, MetaInformationAbstractModel):
     reference_date = models.DateField(verbose_name=_("Reference date"), blank=True, null=True)
     gap_filling_method = enum.EnumField(GAP_FILLING_METHOD, verbose_name=_("Gap filling method"), blank=True, null=True)
 
+    # Fields used to check if a new AHHS value is different from the active one.
+    # Meta fields like created_at, modified_at, created_by, last_modified_by and is_active are not compared.
+    DATA_FIELDS = (
+        "size",
+        "reference_date",
+        "gap_filling_method",
+        "data_source_category",
+        "source",
+        "source_link",
+        "notes",
+    )
+
     country_id: int
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["country", "year"],
+                condition=Q(is_active=True),
+                name="unique_active_household_size_per_country_year",
+            ),
+        ]
 
     def __str__(self):
         return f"PK:{self.pk}-Country-ID:{self.country_id}-Year:{self.year}"
+
+    @classmethod
+    def calculate_gap_filling_method(cls, year, reference_year):
+        if year == reference_year:
+            return cls.GAP_FILLING_METHOD.EXACT_YEAR
+        if year < reference_year:
+            return cls.GAP_FILLING_METHOD.BACKWARD_FILLING
+        return cls.GAP_FILLING_METHOD.FORWARD_FILLING
+
+    @staticmethod
+    def _normalize_for_comparison(value):
+        if value is None:
+            return ""
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    def has_same_data(self, data):
+        for field in self.DATA_FIELDS:
+            old_value = self._normalize_for_comparison(getattr(self, field))
+            new_value = self._normalize_for_comparison(data.get(field))
+            if old_value != new_value:
+                return False
+        return True
+
+    @classmethod
+    @transaction.atomic
+    def replace_active(cls, country, year, **fields):
+        """
+        Archive the active household size of the country and year, and create a new active one.
+        We never update a household size directly, so the old values are kept as history.
+        This is used by both the household size mutation and the update_ahhs command.
+        """
+        # Lock the country so that two requests at the same time can't create two active values
+        Country.objects.select_for_update().filter(pk=country.pk).first()
+        old_active_values = cls.objects.filter(country=country, year=year, is_active=True)
+        old_active_values.update(is_active=False)
+
+        fields["country"] = country
+        fields["year"] = year
+        fields["is_active"] = True
+        return cls.objects.create(**fields)
+
+    class CarryOverRefused(Exception):
+        pass
+
+    @classmethod
+    @transaction.atomic
+    def carry_over(cls, *, user: User) -> typing.List["HouseholdSize"]:
+        """
+        Copy the active values of the latest year that has any (source year) into the year after it (target year).
+        A country with no value in the source year gets no value.
+        The target year has no active value, because the source year is the latest year with one.
+        NOTE: Refuses when the target year is more than one year after the current year, so years are carried
+        one at a time.
+        gap_filling_method is derived from target_year and reference_date, the same as the update_ahhs command.
+        """
+        # NOTE: Lock every country so a concurrent carry-over or edit can't add a value between
+        # finding the source year and the insert (replace_active takes the same lock)
+        list(Country.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
+        source_year = cls.objects.filter(is_active=True).aggregate(year=Max("year"))["year"]
+        if source_year is None:
+            raise cls.CarryOverRefused("There are no household size values to carry over.")
+        target_year = source_year + 1
+        if target_year > timezone.now().year + 1:
+            raise cls.CarryOverRefused(f"Year {target_year} is more than one year after the current year.")
+
+        latest_values = cls.objects.filter(year=source_year, is_active=True)
+        carried_values = [
+            cls(
+                **{field: getattr(value, field) for field in cls.DATA_FIELDS},
+                country_id=value.country_id,
+                year=target_year,
+                is_active=True,
+                created_by=user,
+                last_modified_by=user,
+            )
+            for value in latest_values
+        ]
+        for value in carried_values:
+            value.gap_filling_method = (
+                cls.calculate_gap_filling_method(target_year, value.reference_date.year) if value.reference_date else None
+            )
+        return cls.objects.bulk_create(carried_values)
 
     @classmethod
     def get_excel_sheets_data(cls, user_id, filters):

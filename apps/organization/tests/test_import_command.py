@@ -5,11 +5,15 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from openpyxl import Workbook, load_workbook
 
-from apps.organization.models import Organization, OrganizationKind
+from apps.organization.models import Organization, SourceSubType
 from apps.users.enums import USER_ROLE
 from apps.users.utils import HelixInternalBot
-from utils.factories import CountryFactory, OrganizationFactory, OrganizationKindFactory
-from utils.tests import HelixTestCase, create_user_with_role
+from utils.factories import (
+    CountryFactory,
+    OrganizationFactory,
+    OrganizationKindFactory,
+)
+from utils.tests import HelixTestCase, create_user_with_role, get_subtype
 
 
 def write_sheet(headers, rows, sheet_name="Data"):
@@ -27,13 +31,13 @@ def write_sheet(headers, rows, sheet_name="Data"):
 
 class TestImportOrganizationsCommand(HelixTestCase):
     def setUp(self):
-        self.kind = OrganizationKindFactory.create(name="Government")
+        self.sub_type = get_subtype("Government", "National Government")
         self.bot_user = HelixInternalBot().user
 
     def test_create_rows(self):
         country = CountryFactory.create(iso3="NPL")
         path = write_sheet(
-            ["name", "short_name", "category", "methodology", "countries", "organization_kind"],
+            ["name", "short_name", "category", "methodology", "countries", "source_sub_type"],
             [
                 {"name": "Alpha Org", "short_name": "ALPHA", "category": "INTERNATIONAL", "methodology": "Desk review"},
                 {
@@ -41,7 +45,7 @@ class TestImportOrganizationsCommand(HelixTestCase):
                     "category": "NATIONAL",
                     "methodology": "Field survey",
                     "countries": "NPL",
-                    "organization_kind": "Government",
+                    "source_sub_type": "Government - National Government",
                 },
             ],
         )
@@ -51,7 +55,7 @@ class TestImportOrganizationsCommand(HelixTestCase):
         beta = Organization.objects.get(name="Beta Org")
         self.assertEqual(beta.category, Organization.ORGANIZATION_CATEGORY.NATIONAL.value)
         self.assertEqual(list(beta.countries.all()), [country])
-        self.assertEqual(beta.organization_kind, self.kind)
+        self.assertEqual(beta.source_sub_type, self.sub_type)
         self.assertEqual(beta.created_by, self.bot_user)
 
     def test_update_blank_leaves_field_unchanged(self):
@@ -110,25 +114,25 @@ class TestImportOrganizationsCommand(HelixTestCase):
         from apps.contrib.management.base import BaseImportCommand, FKByName
         from apps.organization.serializers import OrganizationSerializer, OrganizationUpdateSerializer
 
-        class RequiredKindSerializer(OrganizationSerializer):
-            # organization_kind is nullable on the model; force it required so a failed
+        class RequiredSubTypeSerializer(OrganizationSerializer):
+            # source_sub_type is nullable on the model; force it required so a failed
             # lookup produces the competing "required" error this test guards against.
-            organization_kind = serializers.PrimaryKeyRelatedField(queryset=OrganizationKind.objects.all(), required=True)
+            source_sub_type = serializers.PrimaryKeyRelatedField(queryset=SourceSubType.objects.all(), required=True)
 
         class Command(BaseImportCommand):
             model = Organization
-            create_serializer = RequiredKindSerializer
+            create_serializer = RequiredSubTypeSerializer
             update_serializer = OrganizationUpdateSerializer
-            lookups = [FKByName("organization_kind", OrganizationKind, "name")]
+            lookups = [FKByName("source_sub_type", SourceSubType, "name")]
 
         request = generate_dummy_request(self.bot_user)
-        raw_row = {"name": "Test Org", "organization_kind": "Nonexistent Kind"}
+        raw_row = {"name": "Test Org", "source_sub_type": "Nonexistent Subtype"}
         row_errors = Command().prepare_row(raw_row, request).errors
 
         # The specific lookup error is preserved; the generic "required" did not overwrite it.
-        self.assertIn("organization_kind", row_errors)
-        self.assertIn("Nonexistent Kind", row_errors["organization_kind"])
-        self.assertNotIn("required", row_errors["organization_kind"].lower())
+        self.assertIn("source_sub_type", row_errors)
+        self.assertIn("Nonexistent Subtype", row_errors["source_sub_type"])
+        self.assertNotIn("required", row_errors["source_sub_type"].lower())
 
     def test_parent_not_exposed(self):
         # `parent` is in the command's local denylist (EXTRA_EXCLUDED_FIELDS): not a template
@@ -194,7 +198,7 @@ class TestImportOrganizationsCommand(HelixTestCase):
         workbook = load_workbook(out.name)
         self.assertIn("Data", workbook.sheetnames)
         data_headers = [cell.value for cell in workbook["Data"][1]]
-        for expected in ["id", "name", "short_name", "category", "countries", "organization_kind"]:
+        for expected in ["id", "name", "short_name", "category", "countries", "source_sub_type"]:
             self.assertIn(expected, data_headers)
         self.assertNotIn("parent", data_headers)  # local denylist (EXTRA_EXCLUDED_FIELDS)
 
@@ -223,22 +227,38 @@ class TestImportOrganizationsCommand(HelixTestCase):
         self.assertIn("by iso3", readme_text)  # note for the non-name reference
         # Allowed Choices grid values.
         self.assertIn("INTERNATIONAL", readme_text)
-        self.assertIn("Government", readme_text)
+        self.assertIn("Government - Other", readme_text)
+        self.assertIn("Civilians - Other", readme_text)
 
         # Written cells use the portable Arial 10 font.
         readme = workbook["README"]
         self.assertEqual((readme["A2"].font.name, readme["A2"].font.size), ("Arial", 10))  # metadata line
         self.assertEqual(workbook["Data"]["A1"].font.name, "Arial")  # data header
 
+    def test_a_new_subtype_fills_only_an_empty_kind(self):
+        kind, other_kind = OrganizationKindFactory.create(name="Government"), OrganizationKindFactory.create(name="Media")
+        SourceSubType.objects.filter(id=self.sub_type.id).update(organization_kind=kind)
+        with_kind = OrganizationFactory.create(name="Paper", organization_kind=other_kind)
+        no_kind = OrganizationFactory.create(name="Agency", organization_kind=None)
+        path = write_sheet(
+            ["id", "source_sub_type"],
+            [{"id": org.id, "source_sub_type": "Government - National Government"} for org in (with_kind, no_kind)],
+        )
+        call_command("import_organizations", path, stdout=StringIO())
+        with_kind.refresh_from_db()
+        no_kind.refresh_from_db()
+        self.assertEqual((with_kind.source_sub_type, no_kind.source_sub_type), (self.sub_type, self.sub_type))
+        self.assertEqual((with_kind.organization_kind, no_kind.organization_kind), (other_kind, kind))
+
     def test_make_template_warns_on_duplicate_allowed_values(self):
-        OrganizationKindFactory.create(name="Dup Kind")
-        OrganizationKindFactory.create(name="Dup Kind")  # duplicate organization_kind name
+        CountryFactory.create(iso3="DUP")
+        CountryFactory.create(iso3="DUP")  # duplicate countries iso3
         err = StringIO()
         out = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
         call_command("import_organizations", "--make-template", out.name, stderr=err)
         message = err.getvalue()
         self.assertIn("duplicate allowed value", message)
-        self.assertIn("Dup Kind", message)
+        self.assertIn("DUP", message)
 
     def test_blacklisted_system_fields_absent_from_template(self):
         # System/audit fields must never appear as columns, even though
@@ -255,42 +275,49 @@ class TestImportOrganizationsCommand(HelixTestCase):
             call_command("import_organizations", path)
         self.assertFalse(Organization.objects.filter(name="X").exists())
 
-    def test_an_ambiguous_organization_kind_fails_the_row(self):
-        # ADR 0006 says a name matching multiple rows raises rather than guessing. FKByName
-        # defaulted to picking the first match, unlike M2MByName, so it silently linked one of them.
-        OrganizationKindFactory.create(name="Ambiguous Kind")
-        OrganizationKindFactory.create(name="Ambiguous Kind")
+    def test_fk_by_name_rejects_an_ambiguous_name(self):
+        # ADR 0006 says a name matching multiple rows raises rather than guessing.
+        # "Other" is a subtype of both Government and Civilians.
+        from apps.contrib.management.base import FKByName, ResolutionError
 
+        with self.assertRaisesMessage(ResolutionError, "cannot disambiguate"):
+            FKByName("source_sub_type", SourceSubType).resolve("Other")
+
+    def test_source_sub_type_is_matched_by_type_and_name(self):
         path = write_sheet(
-            ["name", "category", "methodology", "organization_kind"],
-            [
-                {
-                    "name": "Probe Org",
-                    "category": "INTERNATIONAL",
-                    "methodology": "probe methodology",
-                    "organization_kind": "Ambiguous Kind",
-                }
-            ],
-        )
-        out = StringIO()
-        with self.assertRaises(CommandError):
-            call_command("import_organizations", path, stdout=out)
-
-        self.assertIn("cannot disambiguate", out.getvalue())
-        self.assertEqual(Organization.objects.filter(name="Probe Org").count(), 0)
-
-    def test_an_unambiguous_name_still_resolves(self):
-        path = write_sheet(
-            ["name", "category", "methodology", "organization_kind"],
+            ["name", "category", "methodology", "source_sub_type"],
             [
                 {
                     "name": "Plain Org",
                     "category": "INTERNATIONAL",
                     "methodology": "probe methodology",
-                    "organization_kind": "Government",
+                    "source_sub_type": "Government - National Government",
                 }
             ],
         )
         call_command("import_organizations", path, stdout=StringIO())
 
-        self.assertEqual(Organization.objects.get(name="Plain Org").organization_kind, self.kind)
+        self.assertEqual(Organization.objects.get(name="Plain Org").source_sub_type, self.sub_type)
+
+    def test_invalid_source_sub_type_fails_the_row(self):
+        for value, message in [
+            ("Government - Media", "no SourceSubType found for 'Government - Media'"),
+            ("Other", "Expected 'Parent - Child'"),
+        ]:
+            with self.subTest(value=value):
+                path = write_sheet(
+                    ["name", "category", "methodology", "source_sub_type"],
+                    [
+                        {
+                            "name": "Probe Org",
+                            "category": "NATIONAL",
+                            "methodology": "probe methodology",
+                            "source_sub_type": value,
+                        }
+                    ],
+                )
+                out = StringIO()
+                with self.assertRaises(CommandError):
+                    call_command("import_organizations", path, stdout=out)
+                self.assertIn(message, out.getvalue())
+                self.assertFalse(Organization.objects.filter(name="Probe Org").exists())

@@ -46,14 +46,14 @@ class FigureGeoLocationLoader(DataLoader):
         return Promise.resolve([batch_load.get(key) for key in keys])
 
 
-class FigureSourcesReliability(DataLoader):
+class FigureSourceTypeClassification(DataLoader):
     def batch_load_fn(self, keys):
         qs = (
             Figure.objects.filter(id__in=keys)
-            .annotate(**Figure.annotate_sources_reliability())
-            .values("id", "sources_reliability")
+            .annotate(**Figure.annotate_source_type_classification())
+            .values("id", "source_type_classification")
         )
-        batch_load = {item["id"]: item["sources_reliability"] for item in qs}
+        batch_load = {item["id"]: item["source_type_classification"] for item in qs}
         return Promise.resolve([batch_load.get(key) for key in keys])
 
 

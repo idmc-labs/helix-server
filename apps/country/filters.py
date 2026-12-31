@@ -8,6 +8,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.translation import gettext
 
+from apps.country.enums import HouseholdSizeStatusEnum
 from apps.country.models import (
     ContextualAnalysis,
     Country,
@@ -15,6 +16,7 @@ from apps.country.models import (
     GeographicalGroup,
     HouseholdSize,
     MonitoringSubRegion,
+    SaddPopulation,
     Summary,
 )
 from apps.extraction.filters import (
@@ -41,6 +43,8 @@ class HouseholdSizeFilter(MultiWordSearchFilterSet):
     year = django_filters.NumberFilter(method="filter_year")
     ahhs_source = django_filters.CharFilter(method="filter_source")
     countries = IDListFilter(method="filter_countries")
+    # NOTE: Only the active values are shown unless asked otherwise
+    status = SimpleInputFilter(HouseholdSizeStatusEnum, method="filter_status")
 
     def filter_year(self, qs, name, value):
         if value is None:
@@ -58,9 +62,21 @@ class HouseholdSizeFilter(MultiWordSearchFilterSet):
             return qs
         return qs.filter(country__in=value)
 
+    def filter_status(self, qs, name, value):
+        if value == HouseholdSizeStatusEnum.ACTIVE.value:
+            return qs.filter(is_active=True)
+        if value == HouseholdSizeStatusEnum.ARCHIVED.value:
+            return qs.filter(is_active=False)
+        return qs
+
     @property
     def qs(self):
-        return super().qs.filter(is_active=True)
+        qs = super().qs
+        # NOTE: A request without a status lists only active values, so callers that do not
+        # know about archived values never see them
+        if not self.form.cleaned_data.get("status"):
+            return qs.filter(is_active=True)
+        return qs
 
     class Meta:
         model = HouseholdSize
@@ -229,4 +245,48 @@ HouseholdSizeFilterDataType, HouseholdSizeFilterDataTypeInputType = generate_typ
     "country.schema.household_size_list",
     "HouseholdSizeFilterDataType",
     "HouseholdSizeFilterDataTypeInputType",
+)
+
+
+class SaddPopulationFilter(django_filters.FilterSet):
+    year = django_filters.NumberFilter(method="filter_year")
+    countries = IDListFilter(method="filter_countries")
+    status = SimpleInputFilter(HouseholdSizeStatusEnum, method="filter_status")
+
+    def filter_year(self, qs, name, value):
+        if value is None:
+            return qs
+        return qs.filter(year=value)
+
+    def filter_countries(self, qs, name, value):
+        if value is None:
+            return qs
+        return qs.filter(country__in=value)
+
+    def filter_status(self, qs, name, value):
+        if value == HouseholdSizeStatusEnum.ARCHIVED.value:
+            return qs.filter(is_active=False)
+        if value == HouseholdSizeStatusEnum.ALL.value:
+            return qs
+        # HouseholdSizeStatusEnum.ACTIVE
+        return qs.filter(is_active=True)
+
+    @property
+    def qs(self):
+        qs = super().qs
+        # Default the history view to active rows when the client does not pass a status.
+        if self.form.cleaned_data.get("status") is None:
+            return qs.filter(is_active=True)
+        return qs
+
+    class Meta:
+        model = SaddPopulation
+        fields = []
+
+
+SaddPopulationFilterDataType, SaddPopulationFilterDataInputType = generate_type_for_filter_set(
+    SaddPopulationFilter,
+    "country.schema.sadd_population_list",
+    "SaddPopulationFilterDataType",
+    "SaddPopulationFilterDataInputType",
 )

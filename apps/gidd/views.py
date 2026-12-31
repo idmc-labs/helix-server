@@ -47,6 +47,7 @@ from .paginations import GiddLimitOffsetPagination
 from .readme_revisions import historical_revisions_block
 from .rest_filters import (
     DisaggregationFilterSet,
+    DisaggregationListFilterSet,
     DisaggregationPublicFigureAnalysisFilterSet,
     IdpsSaddEstimateFilter,
     PublicFigureAnalysisFilterSet,
@@ -57,6 +58,7 @@ from .rest_filters import (
 from .serializers import (
     ConflictSerializer,
     CountrySerializer,
+    DisaggregationSerializer,
     DisasterSerializer,
     DisplacementDataSerializer,
     PublicFigureAnalysisSerializer,
@@ -146,8 +148,8 @@ class GiddOrderingFilter(filters.OrderingFilter):
     OFFSET paging over a sort with ties has no stable page boundary, so a row can repeat or be
     skipped across requests.
 
-    TODO: index the sortable columns. None carries an index today, and these endpoints are
-    unauthenticated, so a deep page pays a full sort.
+    TODO: index the sortable columns. Only `GiddFigure` carries indexes for them, and these endpoints
+    are unauthenticated, so a deep page pays a full sort.
     """
 
     def filter_queryset(self, request, queryset, view):
@@ -202,6 +204,9 @@ class GiddOrderingFilter(filters.OrderingFilter):
                 if source not in queryset.query.annotations:
                     continue
             mapping.setdefault(term, source)
+        allowed = getattr(view, "ordering_fields", None)
+        if allowed is not None:
+            mapping = {term: source for term, source in mapping.items() if term in allowed}
         return mapping
 
     def remove_invalid_fields(self, queryset, fields, view, request):
@@ -248,8 +253,9 @@ class GiddOrderingFilter(filters.OrderingFilter):
         return parameters
 
 
-# `ordering_fields` stays unset so the keys come from the serializer: "__all__" would admit every
-# model column, including internal ones like `event_raw_id` that no response carries.
+# The sort keys come from the serializer. A viewset can narrow them with `ordering_fields`, but never
+# with "__all__": it would admit every model column, including internal ones like `event_raw_id` that
+# no response carries.
 # `SearchFilter` is absent: no GIDD viewset defines `search_fields`, so it returned the queryset
 # untouched while still publishing `search` in the schema.
 GIDD_LIST_FILTER_BACKENDS = (DjangoFilterBackend, GiddOrderingFilter)
@@ -381,6 +387,12 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                 "Event Codes (Code:Type)",
                 "Event ID",
                 "Displacement occurred",
+                "Hazard intensity value",
+                "Hazard intensity unit",
+                "Hazard source name",
+                "Hazard footprint URL",
+                "Hazard footprint ID",
+                "Hazard footprint geometry type",
             ]
         )
 
@@ -405,6 +417,12 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                     ),
                     disaster.event_raw_id,
                     self.get_displacement_status(disaster.displacement_occurred),
+                    disaster.hazard_intensity_value,
+                    disaster.hazard_intensity_unit,
+                    disaster.hazard_source_name,
+                    disaster.hazard_footprint_url,
+                    disaster.hazard_footprint_id,
+                    disaster.hazard_footprint_geometry_type,
                 ]
             )
 
@@ -459,6 +477,24 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                 "Displacement Occurred: This field contains values that represent if preventive evacuations were reported. "
                 "These evacuations are the result of existing early warning systems."
             ],
+            [
+                "Hazard intensity value: The measured strength of the hazard as a number, such as an earthquake "
+                "magnitude of 7.8 or a wind speed of 185."
+            ],
+            ["Hazard intensity unit: The unit of the intensity value, such as M, km/h or knots."],
+            [
+                "Hazard source name: The name of the provider that supplied the event record, such as EM-DAT, GLIDE, "
+                "GDACS or IFRC."
+            ],
+            [
+                "Hazard footprint URL: A link to the file or API that holds the hazard's spatial footprint, which is "
+                "the area the hazard affected."
+            ],
+            [
+                "Hazard footprint ID: The identifier that links the event to its geolocation or footprint record in "
+                "the geographic table."
+            ],
+            ["Hazard footprint geometry type: The shape type of the footprint geometry."],
         ]
 
         for item in readme_text_2:
@@ -833,8 +869,8 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
             [
                 "Population data: Obtained from the United Nations Population Estimates and Projections "
                 "(World Population Prospects). Two datasets were used: \n"
-                "    • Population on 01 January, by single age (1950–2021)\n"
-                "    • Population on 01 January, by single age (2022–2100)"
+                "    • Population on 01 January, by single age (1950–2023)\n"
+                "    • Population on 01 January, by single age (2024–2100)"
             ],
             [
                 "Displacement data: The number of internally displaced people (IDPs) was extracted from IDMC's "
@@ -939,7 +975,7 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
         idps_sadd_qs = IdpsSaddEstimateFilter(
             data=self.request.query_params,
             queryset=IdpsSaddEstimate.objects.all(),
-        ).qs.order_by("iso3", "year")
+        ).qs.order_by("iso3", "year", "cause", "sex")
 
         filename = "IDMC_Internal_Displacement_Conflict-Violence_Disasters.xlsx"
         return GiddExportCache.get_or_create(
@@ -953,6 +989,16 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
                 "ResponseContentType": "application/octet-stream",
             },
         )
+
+
+def _event_main_trigger_annotation():
+    """The event's defining typology, keyed by its cause."""
+    return Case(
+        When(gidd_event__cause=Crisis.CRISIS_TYPE.CONFLICT, then=F("gidd_event__violence__name")),
+        When(gidd_event__cause=Crisis.CRISIS_TYPE.DISASTER, then=F("gidd_event__disaster_sub_type__name")),
+        When(gidd_event__cause=Crisis.CRISIS_TYPE.OTHER, then=F("gidd_event__other_sub_type__name")),
+        output_field=models.CharField(),
+    )
 
 
 # Only the columns the disaggregation exports read — `.values()` skips model
@@ -1005,6 +1051,12 @@ DISAGGREGATION_EXPORT_VALUES = (
     "gidd_event__event_codes",
     "gidd_event__event_codes_type",
     "gidd_event__event_codes_iso3",
+    "gidd_event__hazard_intensity_value",
+    "gidd_event__hazard_intensity_unit",
+    "gidd_event__hazard_source_name",
+    "gidd_event__hazard_footprint_url",
+    "gidd_event__hazard_footprint_id",
+    "gidd_event__hazard_footprint_geometry_type",
 )
 
 
@@ -1096,12 +1148,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
             return [format_coordinate(x) for x in coordinates]
 
         qs = qs.exclude(Q(locations_coordinates__isnull=True) | Q(locations_coordinates=[])).annotate(
-            event_main_trigger=Case(
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.CONFLICT, then=F("gidd_event__violence__name")),
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.DISASTER, then=F("gidd_event__disaster_sub_type__name")),
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.OTHER, then=F("gidd_event__other_sub_type__name")),
-                output_field=models.CharField(),
-            ),
+            event_main_trigger=_event_main_trigger_annotation(),
         )
         now = timezone.now().strftime("%B %d, %Y")
 
@@ -1193,6 +1240,12 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                             "Pcode accuracy": [_get_pcode_accuracy_label(x) for x in item["locations_pcode_accuracy"]],
                             "Pcode source": item["locations_pcode_source"],
                             "Displacement occurred": self._get_displacement_occurred(item["displacement_occurred"]),
+                            "Hazard intensity value": item["gidd_event__hazard_intensity_value"],
+                            "Hazard intensity unit": item["gidd_event__hazard_intensity_unit"],
+                            "Hazard source name": item["gidd_event__hazard_source_name"],
+                            "Hazard footprint URL": item["gidd_event__hazard_footprint_url"],
+                            "Hazard footprint ID": item["gidd_event__hazard_footprint_id"],
+                            "Hazard footprint geometry type": item["gidd_event__hazard_footprint_geometry_type"],
                         }
                     ),
                 }
@@ -1254,6 +1307,12 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                 "Pcode accuracy",
                 "Pcode source",
                 "Displacement occurred",
+                "Hazard intensity value",
+                "Hazard intensity unit",
+                "Hazard source name",
+                "Hazard footprint URL",
+                "Hazard footprint ID",
+                "Hazard footprint geometry type",
             ]
         )
 
@@ -1352,12 +1411,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
         qs = qs.filter(
             locations_coordinates__isnull=False,
         ).annotate(
-            event_main_trigger=Case(
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.CONFLICT, then=F("gidd_event__violence__name")),
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.DISASTER, then=F("gidd_event__disaster_sub_type__name")),
-                When(gidd_event__cause=Crisis.CRISIS_TYPE.OTHER, then=F("gidd_event__other_sub_type__name")),
-                output_field=models.CharField(),
-            ),
+            event_main_trigger=_event_main_trigger_annotation(),
         )
 
         for item in qs.values(*DISAGGREGATION_EXPORT_VALUES).iterator(chunk_size=2000):
@@ -1413,6 +1467,13 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                     _get_pcode_accuracy_labels(item["locations_pcode_accuracy"]),
                     _join_keeping_gaps(item["locations_pcode_source"]),
                     self._get_displacement_occurred(item["displacement_occurred"]),
+                    item["gidd_event__hazard_intensity_value"],
+                    item["gidd_event__hazard_intensity_unit"],
+                    item["gidd_event__hazard_source_name"],
+                    item["gidd_event__hazard_footprint_url"],
+                    item["gidd_event__hazard_footprint_id"],
+                    # Last column: an empty string keeps the cell, so every row is as wide as the header.
+                    item["gidd_event__hazard_footprint_geometry_type"] or "",
                 ]
             )
 
@@ -1514,6 +1575,37 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                 "ResponseContentDisposition": f"attachment; filename={filename}.xlsx",
                 "ResponseContentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             },
+        )
+
+
+@extend_schema_view(
+    list=extend_schema(
+        description=Path("docs/disaggregation/list-description.md").read_text(),
+        responses=DisaggregationSerializer(many=True),
+        tags=["GIDD"],
+    ),
+)
+class DisaggregationListViewSet(ListOnlyViewSetMixin):
+    serializer_class = DisaggregationSerializer
+    filterset_class = DisaggregationListFilterSet
+    pagination_class = GiddLimitOffsetPagination
+    # A browser would get an HTML page, and count the request twice.
+    renderer_classes = [renderers.JSONRenderer]
+    # Only the indexed columns.
+    ordering_fields = ("id", "iso3", "year")
+
+    def get_queryset(self):
+        track_gidd(
+            self.request.GET.get("client_id"),
+            ExternalApiDump.ExternalApiType.GIDD_DISAGGREGATION_REST,
+            viewset=self,
+        )
+        return (
+            GiddFigure.objects.select_related("gidd_event")
+            # Long text the list does not return, left out of the sort.
+            .defer("source_excerpt", "calculation_logic", "excerpt_idu", "entry_name")
+            .annotate(event_main_trigger=_event_main_trigger_annotation())
+            .order_by("iso3", "year", "id")
         )
 
 

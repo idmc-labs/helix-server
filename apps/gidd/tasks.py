@@ -1,5 +1,6 @@
 import datetime
 import logging
+from collections import defaultdict
 
 from django.contrib.postgres.aggregates.general import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
@@ -20,7 +21,8 @@ from django.utils import timezone
 from django_cte import With
 
 from apps.common.utils import EXTERNAL_TUPLE_SEPARATOR
-from apps.country.models import Country
+from apps.country.models import SaddPopulation
+from apps.crisis.models import Crisis
 from apps.entry.models import Figure
 from apps.event.models import Event, EventCode
 from apps.report.models import Report
@@ -33,6 +35,7 @@ from .models import (
     GiddEvent,
     GiddEventDisplacement,
     GiddFigure,
+    GiddSaddPopulation,
     IdpsSaddEstimate,
     PublicFigureAnalysis,
     StatusLog,
@@ -191,14 +194,68 @@ def update_public_figure_analysis():
     PublicFigureAnalysis.objects.bulk_create(data)
 
 
-def update_idps_sadd_estimates_country_names():
-    country_name_map = {
-        country["id"]: country["idmc_short_name"] for country in Country.objects.values("id", "idmc_short_name")
-    }
-    estimates = list(IdpsSaddEstimate.objects.all())
-    for obj in estimates:
-        obj.country_name = country_name_map.get(obj.country_id)
-    IdpsSaddEstimate.objects.bulk_update(estimates, ["country_name"], batch_size=2000)
+def build_gidd_sadd_population(gidd_years):
+    """Copy active SaddPopulation rows for the given GIDD report years into GiddSaddPopulation.
+
+    The table must be empty when this is called; _generate_gidd_data deletes it up front.
+    """
+    rows = SaddPopulation.objects.filter(is_active=True, year__in=gidd_years).values(
+        "country_id", "year", "sex", *SaddPopulation.AGE_BAND_FIELDS
+    )
+    GiddSaddPopulation.objects.bulk_create([GiddSaddPopulation(**row) for row in rows])
+
+
+# UN WPP has no population for Abyei, so its IDPs are split like the population of Sudan.
+SADD_POPULATION_ISO3 = {"AB9": "SDN"}
+
+
+def build_idps_sadd_estimates():
+    """Split each country, year and cause total of IDPs by sex and age band.
+
+    A band is round(total * band population / population of both sexes): multiplied first, then divided,
+    with exact halves rounded to the even number. The rounding difference of both sexes goes to the 18-59 band,
+    and male is both sexes minus female. Without population the bands are null. Rows with only zeros are left out.
+    """
+    Sex, AGE_BANDS = SaddPopulation.Sex, SaddPopulation.AGE_BAND_FIELDS
+    populations = defaultdict(dict)
+    for population in GiddSaddPopulation.objects.filter(sex__in=[Sex.BOTH, Sex.FEMALE]).select_related("country"):
+        bands = [getattr(population, band) for band in AGE_BANDS]
+        populations[population.country.iso3, population.year][population.sex] = bands
+
+    totals = (
+        GiddDisplacement.objects.filter(cause__in=[Crisis.CRISIS_TYPE.CONFLICT, Crisis.CRISIS_TYPE.DISASTER])
+        .values("country_id", "iso3", "country_name", "year", "cause")
+        .annotate(total_displacement=Sum("total_displacement"))
+        .filter(total_displacement__gt=0)
+        .order_by()
+    )
+    estimates = []
+    for row in totals:
+        total = row.pop("total_displacement")
+        population = populations[SADD_POPULATION_ISO3.get(row["iso3"], row["iso3"]), row["year"]]
+        population_total = sum(population.get(Sex.BOTH, []))
+        if population_total and Sex.FEMALE in population:
+            both, female = (
+                [round(total * band / population_total) for band in population[sex]] for sex in (Sex.BOTH, Sex.FEMALE)
+            )
+            both[AGE_BANDS.index("eighteen_to_fiftynine")] += total - sum(both)
+            male = [b - f for b, f in zip(both, female)]
+        else:
+            both = female = male = [None] * len(AGE_BANDS)
+        for sex, bands in (("Both sexes", both), ("Female", female), ("Male", male)):
+            if bands[0] is None or any(bands):
+                estimates.append(IdpsSaddEstimate(**row, sex=sex, **dict(zip(AGE_BANDS, bands))))
+    IdpsSaddEstimate.objects.bulk_create(estimates)
+
+
+def sadd_missing_population():
+    """Countries and years whose estimates have no age groups."""
+    return list(
+        IdpsSaddEstimate.objects.filter(zero_to_four__isnull=True)
+        .order_by("country_name")
+        .values("iso3", "country_name")
+        .annotate(years=ArrayAgg("year", distinct=True, ordering="year"))
+    )
 
 
 def enum_label_text(value):
@@ -309,6 +366,12 @@ def update_gidd_event_and_gidd_figure_data():
             disaster_sub_type_name=F("disaster_sub_type__name"),
             other_sub_type_name=F("other_sub_type__name"),
             osv_sub_type_name=F("osv_sub_type__name"),
+            hazard_intensity_value=F("hazard_intensity_value"),
+            hazard_intensity_unit=F("hazard_intensity_unit"),
+            hazard_source_name=F("hazard_source_name"),
+            hazard_footprint_url=F("hazard_footprint_url"),
+            hazard_footprint_id=F("hazard_footprint_id"),
+            hazard_footprint_geometry_type=F("hazard_footprint_geometry_type"),
             event_codes_ids=Coalesce(event_code_cte.col.ids, empty_int_array()),
             event_codes=Coalesce(event_code_cte.col.codes, empty_char_array()),
             event_codes_type=Coalesce(event_code_cte.col.types, empty_int_array()),
@@ -516,9 +579,8 @@ def update_gidd_event_and_gidd_figure_data():
                 locations_pcode=Coalesce(locations_cte.col.pcodes, empty_char_array()),
                 locations_pcode_accuracy=Coalesce(locations_cte.col.pcode_accuracies, empty_int_array()),
                 locations_pcode_source=Coalesce(locations_cte.col.pcode_sources, empty_char_array()),
-                # violence_id / violence_sub_type_id stay NULL: the previous
-                # pipeline fetched them but never wrote them (only the *_name
-                # copies below).
+                violence_id=F("violence_id"),
+                violence_sub_type_id=F("violence_sub_type_id"),
                 disaster_category_id=F("disaster_category_id"),
                 disaster_sub_category_id=F("disaster_sub_category_id"),
                 disaster_type_id=F("disaster_type_id"),
@@ -666,6 +728,12 @@ def update_new_gidd_tables():
                 "event__disaster_type__name",
                 "event__disaster_sub_type",
                 "event__disaster_sub_type__name",
+                "event__hazard_intensity_value",
+                "event__hazard_intensity_unit",
+                "event__hazard_source_name",
+                "event__hazard_footprint_url",
+                "event__hazard_footprint_id",
+                "event__hazard_footprint_geometry_type",
                 "country",
                 "country__iso3",
                 "country__idmc_short_name",
@@ -704,6 +772,12 @@ def update_new_gidd_tables():
                 hazard_type_name=F("event__disaster_type__name"),
                 hazard_sub_type_id=F("event__disaster_sub_type"),
                 hazard_sub_type_name=F("event__disaster_sub_type__name"),
+                hazard_intensity_value=F("event__hazard_intensity_value"),
+                hazard_intensity_unit=F("event__hazard_intensity_unit"),
+                hazard_source_name=F("event__hazard_source_name"),
+                hazard_footprint_url=F("event__hazard_footprint_url"),
+                hazard_footprint_id=F("event__hazard_footprint_id"),
+                hazard_footprint_geometry_type=F("event__hazard_footprint_geometry_type"),
             ),
         )
 
@@ -798,22 +872,28 @@ def _generate_gidd_data(log_id):
     try:
         with transaction.atomic():
             # DELETE
-            # -- Delete all the public figure analysis objects
             PublicFigureAnalysis.objects.all().delete()
-            # -- Delete all the GiddFigure objects
             GiddFigure.objects.all().delete()
-            # -- Delete all the GiddEvent objects
             GiddEvent.objects.all().delete()
             GiddEventDisplacement.objects.all().delete()
             GiddDisplacement.objects.all().delete()
+            GiddSaddPopulation.objects.all().delete()
+            IdpsSaddEstimate.objects.all().delete()
 
-            # Create new data for GIDD
-            update_idps_sadd_estimates_country_names()
+            # BUILD
             update_gidd_event_and_gidd_figure_data()
             update_new_gidd_tables()
             # After update_new_gidd_tables: reads the GiddDisplacement rows it writes.
             update_public_figure_analysis()
-            StatusLog.objects.filter(id=log_id).update(status=StatusLog.Status.SUCCESS, completed_at=timezone.now())
+            gidd_years = get_gidd_years()
+            build_gidd_sadd_population(gidd_years)
+            # After build_gidd_sadd_population: reads GiddSaddPopulation and GiddDisplacement.
+            build_idps_sadd_estimates()
+            StatusLog.objects.filter(id=log_id).update(
+                status=StatusLog.Status.SUCCESS,
+                completed_at=timezone.now(),
+                sadd_missing_population=sadd_missing_population(),
+            )
         logger.info("GIDD data updated.")
     except Exception as e:
         StatusLog.objects.filter(id=log_id).update(status=StatusLog.Status.FAILED, completed_at=timezone.now())

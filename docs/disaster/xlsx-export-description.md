@@ -15,3 +15,9 @@ This dataset provides an excel download with disaster data
 | Event Codes (Code:Type)            | Unique codes such as the GLIDE number and other database-specific codes used to identify and track specific events across various databases. |
 | Event ID                           | Unique identifier for events as assigned by IDMC. |
 | Displacement Occurred              | This field contains values that represent if preventive evacuations were reported. These evacuations are the result of existing early warning systems. |
+| Hazard intensity value             | The measured strength of the hazard as a number, such as an earthquake magnitude of 7.8 or a wind speed of 185. |
+| Hazard intensity unit              | The unit of the intensity value, such as M, km/h or knots. |
+| Hazard source name                 | The name of the provider that supplied the event record, such as EM-DAT, GLIDE, GDACS or IFRC. |
+| Hazard footprint URL               | A link to the file or API that holds the hazard's spatial footprint, which is the area the hazard affected. |
+| Hazard footprint ID                | The identifier that links the event to its geolocation or footprint record in the geographic table. |
+| Hazard footprint geometry type     | The shape type of the footprint geometry. |

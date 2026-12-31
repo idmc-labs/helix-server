@@ -2,6 +2,7 @@ import graphene
 from django.db import transaction
 from django.utils.translation import gettext
 
+from apps.country.models import SaddPopulation
 from utils.error_types import CustomErrorType, mutation_is_not_valid
 from utils.mutation import generate_input_type_for_serializer
 from utils.permissions import is_authenticated, permission_checker
@@ -31,6 +32,18 @@ class GiddUpdateData(graphene.Mutation):
                         messages=gettext(
                             "Generating GIDD data in background, you can re-generate once generation will complete"
                         ),
+                    )
+                ],
+                ok=False,
+            )
+
+        # Without any population, a publish empties the age and sex estimates of every country.
+        if not SaddPopulation.objects.filter(is_active=True).exists():
+            return GiddUpdateData(
+                errors=[
+                    dict(
+                        field="nonFieldErrors",
+                        messages=gettext("There is no SADD population data. Upload it before you update the GIDD data."),
                     )
                 ],
                 ok=False,

@@ -3,6 +3,7 @@ from django.db.models import Q
 from rest_framework import serializers
 
 from apps.crisis.models import Crisis
+from apps.entry.models import Figure
 
 from .enums import CRISIS_TYPE_PUBLIC
 from .filters import ReleaseMetadataFilter, ValidatedYearFilterSet, YearFilter, clean_release_environment, get_name_choices
@@ -324,6 +325,32 @@ class DisaggregationFilterSet(ValidatedYearFilterSet, django_filters.FilterSet):
         release_environment_name = clean_release_environment(self.data.get("release_environment"))
         qs = self.filter_release_environment(qs, release_environment_name)
         return qs
+
+
+class DisaggregationListFilterSet(DisaggregationFilterSet):
+    """The filters of the disaggregation exports, plus the figure category."""
+
+    category = django_filters.CharFilter(
+        method="filter_category",
+        help_text="Figure category names (case-insensitive) or values, comma-separated.",
+    )
+
+    @staticmethod
+    def _category_value(token: str) -> int:
+        token = token.strip()
+        for member in Figure.FIGURE_CATEGORY_TYPES:
+            if token.lower() == member.name.lower() or token == str(member.value):
+                return member.value
+        expected = ", ".join(member.name for member in Figure.FIGURE_CATEGORY_TYPES)
+        raise serializers.ValidationError(f"Invalid figure category '{token}'. Expected one of: {expected}.")
+
+    def filter_category(self, queryset, name, value):
+        if not value:
+            return queryset
+        values = [self._category_value(token) for token in value.split(",") if token.strip()]
+        if not values:
+            return queryset
+        return queryset.filter(category__in=values)
 
 
 class DisaggregationPublicFigureAnalysisFilterSet(ValidatedYearFilterSet, django_filters.FilterSet):

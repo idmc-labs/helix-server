@@ -284,3 +284,28 @@ class CommonUtilTest(TestCase):
         fdata = generate_nested(data, 5)
         edata = generate_nested(expected_data, 5)
         assert convert_date_object_to_string_in_dict(fdata) == edata
+
+
+def ensure_source_type_taxonomy():
+    """Insert IDMC's 7 source types and 20 subtypes (organization migration 0013), if not already there.
+
+    The migration seeds them in the test database, but a test that flushes the database removes
+    them for every test after it, so a test relying on them inserts them itself.
+    """
+    import importlib
+
+    from apps.organization.models import SourceSubType, SourceType
+
+    taxonomy = importlib.import_module("apps.organization.migrations.0013_fill_source_sub_types").SOURCE_TYPE_TAXONOMY
+    for level, type_name, sub_type_names in taxonomy:
+        source_type, _ = SourceType.objects.get_or_create(name=type_name, defaults={"level": level})
+        for name in sub_type_names:
+            SourceSubType.objects.get_or_create(name=name, source_type=source_type)
+
+
+def get_subtype(type_name, subtype_name):
+    """A source subtype from IDMC's taxonomy, e.g. get_subtype("Government", "Other")."""
+    from apps.organization.models import SourceSubType
+
+    ensure_source_type_taxonomy()
+    return SourceSubType.objects.get(source_type__name=type_name, name=subtype_name)
