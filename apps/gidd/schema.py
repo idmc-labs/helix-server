@@ -209,6 +209,12 @@ class GiddCombinedStatisticsType(graphene.ObjectType):
     total_displacement_countries = graphene.Int()
 
 
+class GiddSaddMissingPopulationType(graphene.ObjectType):
+    iso3 = graphene.String(required=True)
+    country_name = graphene.String(required=True)
+    years = graphene.List(graphene.NonNull(graphene.Int), required=True)
+
+
 class GiddStatusLogType(RelationBatchedDjangoObjectType):
     class Meta:
         model = StatusLog
@@ -218,6 +224,11 @@ class GiddStatusLogType(RelationBatchedDjangoObjectType):
         fields = ("id", "triggered_at", "completed_at", "status", "triggered_by")
 
     status = graphene.Field(GiddStatusLogEnum)
+    sadd_missing_population = graphene.List(
+        graphene.NonNull(GiddSaddMissingPopulationType),
+        required=True,
+        description="Countries and years whose SADD estimates have no population data",
+    )
     status_display = EnumDescription(source="get_status_display")
 
 

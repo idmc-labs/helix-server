@@ -4,12 +4,12 @@ import os
 import typing
 from functools import cached_property
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from requests.structures import CaseInsensitiveDict
 
-from apps.country.models import Country, Crisis
-from apps.gidd.models import IdpsSaddEstimate
+from apps.country.models import Country, Crisis, SaddPopulation
+from apps.gidd.models import GiddSaddPopulation, IdpsSaddEstimate
 from apps.gidd.serializers import IdpsSaddEstimateSerializer
 
 logger = logging.getLogger(__name__)
@@ -44,13 +44,12 @@ class Command(BaseCommand):
 
     @transaction.atomic()
     def handle(self, *args, **kwargs):
-        """
-        Handles the command execution.
+        # A GIDD publish rebuilds the estimates from the population data and overwrites what this loads.
+        if SaddPopulation.objects.exists() or GiddSaddPopulation.objects.exists():
+            raise CommandError(
+                "GIDD calculates the estimates from the uploaded population data. Do not load them from a file."
+            )
 
-        Args:
-            *args: Variable length argument list.
-            **kwargs: Arbitrary keyword arguments.
-        """
         csv_file_path = kwargs["csv_file_path"]
         if not os.path.exists(csv_file_path):
             logger.error(f"CSV file path does not exist: {csv_file_path}")

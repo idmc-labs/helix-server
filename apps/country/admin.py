@@ -7,6 +7,7 @@ from apps.country.models import (
     CountryRegion,
     GeographicalGroup,
     HouseholdSize,
+    SaddPopulation,
     Summary,
 )
 
@@ -26,6 +27,30 @@ class HouseholdSizeAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related("country")
+
+
+@admin.register(SaddPopulation)
+class SaddPopulationAdmin(admin.ModelAdmin):
+    list_display = ("id", "country", "year", "sex", "is_active", "created_at", "created_by")
+    list_filter = (
+        AutocompleteFilterFactory("Country", "country"),
+        "year",
+        "sex",
+        "is_active",
+    )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("country", "created_by", "last_modified_by")
+
+    # Only an upload changes the values, because it keeps the replaced rows.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 admin.site.register(GeographicalGroup)

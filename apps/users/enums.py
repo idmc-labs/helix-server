@@ -21,6 +21,7 @@ class PERMISSION_ACTION(enum.Enum):
     update_gidd_data = 10
     update_release_meta_data = 11
     bulk_import = 12
+    upload = 13
 
     __labels__ = {
         add: _("Add"),
@@ -36,6 +37,7 @@ class PERMISSION_ACTION(enum.Enum):
         update_gidd_data: _("Update GIDD data"),
         update_release_meta_data: _("Update release meta data"),
         bulk_import: _("Bulk import"),
+        upload: _("Upload"),
     }
 
 
@@ -66,6 +68,9 @@ class PERMISSION_ENTITY(enum.Enum):
     figuretag = 23
     hulkbulkimport = 24
     householdsize = 25
+    # Entity name must equal the `<model>` half of the custom `upload_sadd_population`
+    # permission codename so init_roles resolves `{action}_{entity}` to it.
+    sadd_population = 26
 
     __labels__ = {
         crisis: _("Crisis"),
@@ -94,6 +99,7 @@ class PERMISSION_ENTITY(enum.Enum):
         figuretag: _("Figure Tag"),
         hulkbulkimport: _("Hulk Bulk Import"),
         householdsize: _("Household Size"),
+        sadd_population: _("SADD Population"),
     }
 
 
