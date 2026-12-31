@@ -869,8 +869,8 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
             [
                 "Population data: Obtained from the United Nations Population Estimates and Projections "
                 "(World Population Prospects). Two datasets were used: \n"
-                "    • Population on 01 January, by single age (1950–2021)\n"
-                "    • Population on 01 January, by single age (2022–2100)"
+                "    • Population on 01 January, by single age (1950–2023)\n"
+                "    • Population on 01 January, by single age (2024–2100)"
             ],
             [
                 "Displacement data: The number of internally displaced people (IDPs) was extracted from IDMC's "
