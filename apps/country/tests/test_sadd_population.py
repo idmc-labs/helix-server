@@ -19,14 +19,16 @@ from utils.factories import CountryFactory, MonitoringSubRegionFactory, UserFact
 from utils.tests import HelixGraphQLTestCase, create_user_with_role
 
 UPLOAD_MUTATION = """
-    mutation SaddUploadPopulation($file: Upload!) {
-      saddUploadPopulation(file: $file) {
+    mutation SaddUploadPopulation($file: Upload!, $allowDelete: Boolean) {
+      saddUploadPopulation(file: $file, allowDelete: $allowDelete) {
         ok
         errors
         createdCount
         updatedCount
         deletedCount
         unchangedCount
+        missingCountryCount
+        missingYears
       }
     }
 """
@@ -67,7 +69,7 @@ def _representative_rows(iso3, time, pop_male="10.0", pop_female="9.0", pop_tota
     return [_make_wpp_row(iso3, time, str(age), pop_male, pop_female, pop_total) for age in [0, 5, 12, 18, 60]]
 
 
-def _upload_bytes(client, file_bytes, filename="upload.csv"):
+def _upload_bytes(client, file_bytes, filename="upload.csv", allow_delete=False):
     """POST the mutation with raw bytes as the uploaded file (processed in-request).
 
     filename drives the server-side extension check; defaults to a .csv name so the
@@ -75,7 +77,7 @@ def _upload_bytes(client, file_bytes, filename="upload.csv"):
     """
     upload = io.BytesIO(file_bytes)
     upload.name = filename
-    operations = json.dumps({"query": UPLOAD_MUTATION, "variables": {"file": None}})
+    operations = json.dumps({"query": UPLOAD_MUTATION, "variables": {"file": None, "allowDelete": allow_delete}})
     file_map = json.dumps({"f0": ["variables.file"]})
     return client.post(
         "/graphql",
@@ -87,9 +89,9 @@ def _upload_bytes(client, file_bytes, filename="upload.csv"):
     )
 
 
-def _upload_csv(client, csv_content):
+def _upload_csv(client, csv_content, **kwargs):
     """POST the mutation with csv_content as the uploaded file (processed in-request)."""
-    return _upload_bytes(client, csv_content.encode("utf-8"))
+    return _upload_bytes(client, csv_content.encode("utf-8"), **kwargs)
 
 
 class TestSaddUploadPopulation(HelixGraphQLTestCase):
@@ -106,12 +108,12 @@ class TestSaddUploadPopulation(HelixGraphQLTestCase):
         self.country.iso3 = "TST"
         self.country.save()
 
-    def _upload(self, *data_rows):
+    def _upload(self, *data_rows, **kwargs):
         """Upload a WPP CSV built from the given data rows as the admin user.
 
         Returns the parsed JSON body so callers can index ["data"] directly.
         """
-        return _upload_csv(self._client, _wpp_csv(*data_rows)).json()
+        return _upload_csv(self._client, _wpp_csv(*data_rows), **kwargs).json()
 
     # ------------------------------------------------------------------
     # Authentication / permission
@@ -383,10 +385,16 @@ class TestSaddUploadPopulation(HelixGraphQLTestCase):
             *[row for iso3 in ("TST", "OTH") for year in ("2024", "2025") for row in _representative_rows(iso3, year)]
         )
 
-        content = self._upload(*_representative_rows("TST", "2024"))["data"]["saddUploadPopulation"]
+        # The male population of TST changes too, but nothing is saved without the permission to delete.
+        rows = _representative_rows("TST", "2024", pop_male="20.0")
+        content = self._upload(*rows)["data"]["saddUploadPopulation"]
+        self.assertEqual((content["ok"], content["missingCountryCount"], content["missingYears"]), (False, 1, [2023]))
+        self.assertFalse(SaddPopulation.objects.filter(is_active=False).exists())
 
-        self.assertEqual((content["deletedCount"], content["unchangedCount"]), (3, 3))
-        archived = SaddPopulation.objects.filter(is_active=False)
+        content = self._upload(*rows, allow_delete=True)["data"]["saddUploadPopulation"]
+        self.assertTrue(content["ok"])
+        self.assertEqual((content["updatedCount"], content["deletedCount"], content["unchangedCount"]), (1, 3, 2))
+        archived = SaddPopulation.objects.filter(is_active=False, country=other)
         self.assertEqual(set(archived.values_list("country", "year", "last_modified_by")), {(other.id, 2023, self.admin.id)})
         self.assertEqual(SaddPopulation.objects.filter(is_active=True).count(), 9)
 

@@ -137,11 +137,12 @@ def _parse_wpp_file(file):
 
 
 @transaction.atomic
-def _apply_wpp_rows(aggregated_rows, user):
+def _apply_wpp_rows(aggregated_rows, user, allow_delete):
     """Replace the population of every year in the file.
 
     A changed row is archived and created again, and an active row that the file does not have is archived.
-    Returns the number of rows by change, all 0 when no row matches a Helix country.
+    Returns the number of rows by change, all 0 when no row matches a Helix country. Without allow_delete, an upload
+    that archives a row without creating it again changes nothing, and only the missing countries and years are returned.
     """
     # Uploads run one at a time, so that two of them do not add the same active row.
     list(Country.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
@@ -153,6 +154,14 @@ def _apply_wpp_rows(aggregated_rows, user):
     active_index = {
         (row.country_id, row.year, row.sex): row for row in SaddPopulation.objects.filter(is_active=True, year__in=years)
     }
+
+    file_keys = {(country.id, row["year"]) for country, row in matched_rows}
+    missing_keys = {(country_id, year) for country_id, year, _ in active_index} - file_keys
+    if missing_keys and not allow_delete:
+        return dict(
+            missing_country_count=len({country_id for country_id, _ in missing_keys}),
+            missing_years=sorted({year for _, year in missing_keys}),
+        )
 
     now = timezone.now()
     updated_ids = []
@@ -350,9 +359,15 @@ class ExportSaddPopulation(ExportBaseMutation):
 class SaddUploadPopulation(graphene.Mutation):
     class Arguments:
         file = Upload(required=True)
+        allow_delete = graphene.Boolean(
+            description="Delete the data of the countries that are missing from the file, for the years in the file"
+        )
 
     errors = graphene.List(graphene.NonNull(CustomErrorType))
     ok = graphene.Boolean()
+    # Set when the file misses countries that have data, and allow_delete is not true. Nothing is saved then.
+    missing_country_count = graphene.Int()
+    missing_years = graphene.List(graphene.NonNull(graphene.Int))
     # A row is the population of one country, year and sex
     created_count = graphene.Int()
     updated_count = graphene.Int()
@@ -362,7 +377,7 @@ class SaddUploadPopulation(graphene.Mutation):
     @staticmethod
     @is_authenticated()
     @permission_checker(["country.upload_sadd_population"])
-    def mutate(root, info, file):
+    def mutate(root, info, file, allow_delete=False):
         # Only UTF-8 .csv files are accepted. The extension guard rejects an obviously
         # wrong file (e.g. a .pdf) up front with a clear message; a binary file renamed
         # to .csv still gets caught by the UTF-8 decode in _parse_wpp_file.
@@ -391,7 +406,9 @@ class SaddUploadPopulation(graphene.Mutation):
         if errors:
             return SaddUploadPopulation(errors=errors, ok=False)
 
-        counts = _apply_wpp_rows(aggregated_rows, user=info.context.user)
+        counts = _apply_wpp_rows(aggregated_rows, user=info.context.user, allow_delete=allow_delete)
+        if "missing_years" in counts:
+            return SaddUploadPopulation(ok=False, **counts)
         if not any(counts.values()):
             return SaddUploadPopulation(errors=_file_error("The file has no countries that are in Helix."), ok=False)
         return SaddUploadPopulation(errors=None, ok=True, **counts)
@@ -409,6 +426,7 @@ class Mutation:
     sadd_upload_population = SaddUploadPopulation.Field(
         description=(
             f"Upload the UN population file {_WPP_FILE_NAME}, or a part of it. The file must have every country for "
-            "each of its years. It replaces all values of those years, so a country that it does not have is archived."
+            "each of its years, and replaces all values of those years. A country that it does not have is archived, "
+            "but only with allowDelete."
         )
     )

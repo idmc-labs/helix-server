@@ -3017,7 +3017,7 @@ type Mutation {
   exportMonitoringSubRegions(filters: MonitoringSubRegionFilterDataInputType!): ExportMonitoringSubRegions
   exportHouseholdSize(filters: HouseholdSizeFilterDataTypeInputType!): ExportHouseholdSize
   exportSaddPopulation(filters: SaddPopulationFilterDataInputType!): ExportSaddPopulation
-  saddUploadPopulation(file: Upload!): SaddUploadPopulation
+  saddUploadPopulation(allowDelete: Boolean, file: Upload!): SaddUploadPopulation
   createAttachment(data: AttachmentCreateInputType!): CreateAttachment
   createBigAttachment(data: BigAttachmentCreateInputType!): CreateBigAttachment
   markBigAttachmentFileAsUploaded(attachmentId: ID!): MarkBigAttachmentFileAsUploaded
@@ -3955,6 +3955,8 @@ type SaddPopulationType {
 type SaddUploadPopulation {
   errors: [GenericScalar!]
   ok: Boolean
+  missingCountryCount: Int
+  missingYears: [Int!]
   createdCount: Int
   updatedCount: Int
   deletedCount: Int
