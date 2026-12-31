@@ -12,7 +12,7 @@ class TestSaddPublish(HelixTestCase):
     def setUp(self):
         self.user = UserFactory.create()
         self.covered = CountryFactory.create(iso3="NPL", idmc_short_name="Nepal")
-        self.uncovered = CountryFactory.create(iso3="AB9", idmc_short_name="Abyei")
+        self.uncovered = CountryFactory.create(iso3="TST", idmc_short_name="Testland")
         ReportFactory.create(is_gidd_report=True, gidd_report_year=2023)
         for sex in SaddPopulation.Sex:
             for year in (2022, 2023):
@@ -48,7 +48,7 @@ class TestSaddPublish(HelixTestCase):
             self.assertEqual(GiddSaddPopulation.objects.count(), 3)
             self.assertEqual(IdpsSaddEstimate.objects.count(), 6)
             self.assertEqual(IdpsSaddEstimate.objects.get(iso3="NPL", sex="Both sexes").zero_to_four, 20)
-            self.assertEqual(log.sadd_missing_population, [{"iso3": "AB9", "country_name": "Abyei", "years": [2023]}])
+            self.assertEqual(log.sadd_missing_population, [{"iso3": "TST", "country_name": "Testland", "years": [2023]}])
 
     def test_failed_publish_keeps_previous_sadd_tables(self):
         self.publish()

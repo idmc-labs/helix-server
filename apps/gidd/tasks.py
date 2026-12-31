@@ -205,6 +205,10 @@ def build_gidd_sadd_population(gidd_years):
     GiddSaddPopulation.objects.bulk_create([GiddSaddPopulation(**row) for row in rows])
 
 
+# UN WPP has no population for Abyei, so its IDPs are split like the population of Sudan.
+SADD_POPULATION_ISO3 = {"AB9": "SDN"}
+
+
 def build_idps_sadd_estimates():
     """Split each country, year and cause total of IDPs by sex and age band.
 
@@ -214,9 +218,9 @@ def build_idps_sadd_estimates():
     """
     Sex, AGE_BANDS = SaddPopulation.Sex, SaddPopulation.AGE_BAND_FIELDS
     populations = defaultdict(dict)
-    for population in GiddSaddPopulation.objects.filter(sex__in=[Sex.BOTH, Sex.FEMALE]):
+    for population in GiddSaddPopulation.objects.filter(sex__in=[Sex.BOTH, Sex.FEMALE]).select_related("country"):
         bands = [getattr(population, band) for band in AGE_BANDS]
-        populations[population.country_id, population.year][population.sex] = bands
+        populations[population.country.iso3, population.year][population.sex] = bands
 
     totals = (
         GiddDisplacement.objects.filter(cause__in=[Crisis.CRISIS_TYPE.CONFLICT, Crisis.CRISIS_TYPE.DISASTER])
@@ -228,7 +232,7 @@ def build_idps_sadd_estimates():
     estimates = []
     for row in totals:
         total = row.pop("total_displacement")
-        population = populations[row["country_id"], row["year"]]
+        population = populations[SADD_POPULATION_ISO3.get(row["iso3"], row["iso3"]), row["year"]]
         population_total = sum(population.get(Sex.BOTH, []))
         if population_total and Sex.FEMALE in population:
             both, female = (

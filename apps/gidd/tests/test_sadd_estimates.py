@@ -231,6 +231,21 @@ class TestNullRows(TestCase):
                 self.assertIsNone(getattr(row, band), f"{band} should be null for missing population")
 
 
+class TestAbyei(TestCase):
+    def test_uses_the_population_of_sudan(self):
+        abyei, sudan = CountryFactory.create(iso3="AB9"), CountryFactory.create(iso3="SDN")
+        _make_sadd_pop(sudan, 2020, SaddPopulation.Sex.BOTH, [100, 200, 300, 250, 150])
+        _make_sadd_pop(sudan, 2020, SaddPopulation.Sex.FEMALE, [50, 100, 150, 120, 80])
+        _make_displacement(abyei, 2020, Crisis.CRISIS_TYPE.CONFLICT, 500)
+
+        build_idps_sadd_estimates()
+
+        estimates = IdpsSaddEstimate.objects.filter(country=abyei).values_list(*SaddPopulation.AGE_BAND_FIELDS)
+        self.assertEqual(estimates.get(sex="Both sexes"), (50, 100, 150, 125, 75))
+        self.assertEqual(estimates.get(sex="Female"), (25, 50, 75, 60, 40))
+        self.assertEqual(estimates.get(sex="Male"), (25, 50, 75, 65, 35))
+
+
 class TestBuildGiddSaddPopulation(TestCase):
     """build_gidd_sadd_population copies exactly the active rows for the given years."""
 
