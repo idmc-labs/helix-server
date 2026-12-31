@@ -135,21 +135,20 @@ def _parse_wpp_file(file):
 def _apply_wpp_rows(aggregated_rows, user):
     """Archive active rows that changed, insert new active rows; skip unchanged ones.
 
-    Returns False, changing nothing, when no row matches a Helix country.
+    Returns the number of created, updated and unchanged rows, all 0 when no row matches a Helix country.
     """
     # Uploads run one at a time, so that two of them do not add the same active row.
     list(Country.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
 
     iso3_to_country = CaseInsensitiveDict({c.iso3: c for c in Country.objects.filter(iso3__isnull=False)})
     matched_rows = [(iso3_to_country[row["iso3"]], row) for row in aggregated_rows if row["iso3"] in iso3_to_country]
-    if not matched_rows:
-        return False
 
     active_index = {(row.country_id, row.year, row.sex): row for row in SaddPopulation.objects.filter(is_active=True)}
 
     now = timezone.now()
     to_deactivate_ids = []
     to_create = []
+    unchanged_count = 0
 
     for country, agg in matched_rows:
         year = agg["year"]
@@ -163,7 +162,8 @@ def _apply_wpp_rows(aggregated_rows, user):
 
             if existing is not None:
                 if all(getattr(existing, band) == value for band, value in values.items()):
-                    continue  # unchanged — leave the row alone
+                    unchanged_count += 1
+                    continue
                 to_deactivate_ids.append(existing.id)
 
             to_create.append(
@@ -187,7 +187,12 @@ def _apply_wpp_rows(aggregated_rows, user):
 
     if to_create:
         SaddPopulation.objects.bulk_create(to_create)
-    return True
+
+    return dict(
+        created_count=len(to_create) - len(to_deactivate_ids),
+        updated_count=len(to_deactivate_ids),
+        unchanged_count=unchanged_count,
+    )
 
 
 class SummaryCreateInputType(graphene.InputObjectType):
@@ -336,6 +341,10 @@ class SaddUploadPopulation(graphene.Mutation):
 
     errors = graphene.List(graphene.NonNull(CustomErrorType))
     ok = graphene.Boolean()
+    # A row is the population of one country, year and sex
+    created_count = graphene.Int()
+    updated_count = graphene.Int()
+    unchanged_count = graphene.Int()
 
     @staticmethod
     @is_authenticated()
@@ -369,9 +378,10 @@ class SaddUploadPopulation(graphene.Mutation):
         if errors:
             return SaddUploadPopulation(errors=errors, ok=False)
 
-        if not _apply_wpp_rows(aggregated_rows, user=info.context.user):
+        counts = _apply_wpp_rows(aggregated_rows, user=info.context.user)
+        if not any(counts.values()):
             return SaddUploadPopulation(errors=_file_error("The file has no data for any country in Helix."), ok=False)
-        return SaddUploadPopulation(errors=None, ok=True)
+        return SaddUploadPopulation(errors=None, ok=True, **counts)
 
 
 class Mutation:

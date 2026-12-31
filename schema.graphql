@@ -3955,6 +3955,9 @@ type SaddPopulationType {
 type SaddUploadPopulation {
   errors: [GenericScalar!]
   ok: Boolean
+  createdCount: Int
+  updatedCount: Int
+  unchangedCount: Int
 }
 
 type SetAssigneeToEvent {

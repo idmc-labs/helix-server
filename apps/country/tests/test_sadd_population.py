@@ -23,6 +23,9 @@ UPLOAD_MUTATION = """
       saddUploadPopulation(file: $file) {
         ok
         errors
+        createdCount
+        updatedCount
+        unchangedCount
       }
     }
 """
@@ -336,6 +339,20 @@ class TestSaddUploadPopulation(HelixGraphQLTestCase):
         ids_after_second = set(SaddPopulation.objects.values_list("id", flat=True))
 
         self.assertEqual(ids_after_first, ids_after_second)
+
+    def test_counts_created_updated_and_unchanged_rows(self):
+        self.force_login(self.admin)
+
+        def counts(*rows):
+            content = self._upload(*rows)["data"]["saddUploadPopulation"]
+            return content["createdCount"], content["updatedCount"], content["unchangedCount"]
+
+        rows = _representative_rows("TST", "2024")
+        self.assertEqual(counts(*rows), (3, 0, 0))
+        self.assertEqual(counts(*rows), (0, 0, 3))
+        # The male population of 2024 changes, and 2025 is new.
+        changed = _representative_rows("TST", "2024", pop_male="20.0") + _representative_rows("TST", "2025")
+        self.assertEqual(counts(*changed), (3, 1, 2))
 
     def test_changed_row_archives_old_and_inserts_new(self):
         """An upload with different values must deactivate the old row and add a new one."""
