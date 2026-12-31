@@ -47,9 +47,19 @@ def _make_wpp_row(
     )
 
 
-def _wpp_csv(*data_rows):
-    """Build a minimal WPP CSV with the standard header."""
-    return "\n".join([WPP_HEADER] + list(data_rows))
+def _wpp_csv(*data_rows, fill_ages=True):
+    """Build a WPP CSV. The ages that the given rows leave out are added with no population."""
+    rows = list(data_rows)
+    if fill_ages:
+        columns = WPP_HEADER.split(",")
+        iso3, time, age, loc_type = (columns.index(name) for name in ("ISO3_code", "Time", "AgeGrp", "LocTypeName"))
+        cells = [row.split(",") for row in data_rows]
+        given = {(row[iso3], row[time], row[age], row[loc_type]) for row in cells if len(row) == len(columns)}
+        for country, year, location in sorted({(key[0], key[1], key[3]) for key in given}):
+            for age_group in [*map(str, range(100)), "100+"]:
+                if (country, year, age_group, location) not in given:
+                    rows.append(_make_wpp_row(country, year, age_group, 0, 0, 0, loc_type=location))
+    return "\n".join([WPP_HEADER] + rows)
 
 
 def _representative_rows(iso3, time, pop_male="10.0", pop_female="9.0", pop_total="19.0"):
@@ -340,6 +350,17 @@ class TestSaddUploadPopulation(HelixGraphQLTestCase):
         ids_after_second = set(SaddPopulation.objects.values_list("id", flat=True))
 
         self.assertEqual(ids_after_first, ids_after_second)
+
+    def test_a_missing_age_rejects_the_whole_file(self):
+        self.force_login(self.admin)
+        rows = _wpp_csv(*_representative_rows("TST", "2024")).splitlines()[1:]
+        rows.remove(next(row for row in rows if ",100+," in row))
+
+        content = _upload_csv(self._client, _wpp_csv(*rows, fill_ages=False)).json()["data"]["saddUploadPopulation"]
+
+        self.assertFalse(content["ok"])
+        self.assertIn("ages are missing for TST in 2024", content["errors"][0]["messages"])
+        self.assertFalse(SaddPopulation.objects.exists())
 
     def test_counts_rows_by_change(self):
         self.force_login(self.admin)

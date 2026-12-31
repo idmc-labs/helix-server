@@ -1,7 +1,7 @@
 import codecs
 import csv
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import graphene
 from django.conf import settings
@@ -127,6 +127,11 @@ def _parse_wpp_file(file):
             ),
             None,
         )
+
+    age_counts = Counter((iso3, year) for iso3, year, _ in seen)
+    for (iso3, year), age_count in age_counts.items():
+        if age_count < len(_AGE_TO_BAND):
+            return _file_error(f"Some ages are missing for {iso3} in {year + 1}. The file must have all ages."), None
 
     return [], [{"iso3": iso3, "year": year, **sums} for (iso3, year), sums in accum.items()]
 
