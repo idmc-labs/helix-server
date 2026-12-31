@@ -25,6 +25,7 @@ UPLOAD_MUTATION = """
         errors
         createdCount
         updatedCount
+        deletedCount
         unchangedCount
       }
     }
@@ -165,7 +166,7 @@ class TestSaddUploadPopulation(HelixGraphQLTestCase):
             "saddUploadPopulation"
         ]
         self.assertFalse(content["ok"])
-        self.assertIn("Invalid file", json.dumps(content["errors"]))
+        self.assertIn("not a CSV file", json.dumps(content["errors"]))
         self.assertEqual(SaddPopulation.objects.count(), 0)
 
     def test_binary_file_renamed_to_csv_is_rejected_cleanly(self):
@@ -229,7 +230,7 @@ class TestSaddUploadPopulation(HelixGraphQLTestCase):
         for rows in ([], _representative_rows("ZZZ", "2024")):
             content = self._upload(*rows)["data"]["saddUploadPopulation"]
             self.assertFalse(content["ok"])
-            self.assertIn("no data for any country", content["errors"][0]["messages"])
+            self.assertIn("no countries that are in Helix", content["errors"][0]["messages"])
 
     @override_settings(SADD_WPP_MAX_FILE_SIZE=100)
     def test_file_above_the_size_limit_is_rejected(self):
@@ -340,19 +341,33 @@ class TestSaddUploadPopulation(HelixGraphQLTestCase):
 
         self.assertEqual(ids_after_first, ids_after_second)
 
-    def test_counts_created_updated_and_unchanged_rows(self):
+    def test_counts_rows_by_change(self):
         self.force_login(self.admin)
 
         def counts(*rows):
             content = self._upload(*rows)["data"]["saddUploadPopulation"]
-            return content["createdCount"], content["updatedCount"], content["unchangedCount"]
+            return content["createdCount"], content["updatedCount"], content["deletedCount"], content["unchangedCount"]
 
         rows = _representative_rows("TST", "2024")
-        self.assertEqual(counts(*rows), (3, 0, 0))
-        self.assertEqual(counts(*rows), (0, 0, 3))
+        self.assertEqual(counts(*rows), (3, 0, 0, 0))
+        self.assertEqual(counts(*rows), (0, 0, 0, 3))
         # The male population of 2024 changes, and 2025 is new.
         changed = _representative_rows("TST", "2024", pop_male="20.0") + _representative_rows("TST", "2025")
-        self.assertEqual(counts(*changed), (3, 1, 2))
+        self.assertEqual(counts(*changed), (3, 1, 0, 2))
+
+    def test_a_country_missing_from_the_file_is_archived_for_the_years_in_the_file(self):
+        self.force_login(self.admin)
+        other = CountryFactory.create(iso3="OTH")
+        self._upload(
+            *[row for iso3 in ("TST", "OTH") for year in ("2024", "2025") for row in _representative_rows(iso3, year)]
+        )
+
+        content = self._upload(*_representative_rows("TST", "2024"))["data"]["saddUploadPopulation"]
+
+        self.assertEqual((content["deletedCount"], content["unchangedCount"]), (3, 3))
+        archived = SaddPopulation.objects.filter(is_active=False)
+        self.assertEqual(set(archived.values_list("country", "year", "last_modified_by")), {(other.id, 2023, self.admin.id)})
+        self.assertEqual(SaddPopulation.objects.filter(is_active=True).count(), 9)
 
     def test_changed_row_archives_old_and_inserts_new(self):
         """An upload with different values must deactivate the old row and add a new one."""

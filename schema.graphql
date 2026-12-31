@@ -3957,6 +3957,7 @@ type SaddUploadPopulation {
   ok: Boolean
   createdCount: Int
   updatedCount: Int
+  deletedCount: Int
   unchangedCount: Int
 }
 
