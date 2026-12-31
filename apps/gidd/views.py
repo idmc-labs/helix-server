@@ -975,7 +975,7 @@ class DisplacementDataViewSet(ListOnlyViewSetMixin):
         idps_sadd_qs = IdpsSaddEstimateFilter(
             data=self.request.query_params,
             queryset=IdpsSaddEstimate.objects.all(),
-        ).qs.order_by("iso3", "year")
+        ).qs.order_by("iso3", "year", "cause", "sex")
 
         filename = "IDMC_Internal_Displacement_Conflict-Violence_Disasters.xlsx"
         return GiddExportCache.get_or_create(
