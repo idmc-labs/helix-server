@@ -390,6 +390,7 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                 "Hazard intensity value",
                 "Hazard intensity unit",
                 "Hazard source name",
+                "Hazard source event ID",
                 "Hazard footprint URL",
                 "Hazard footprint ID",
                 "Hazard footprint geometry type",
@@ -420,6 +421,7 @@ class DisasterViewSet(ListOnlyViewSetMixin):
                     disaster.hazard_intensity_value,
                     disaster.hazard_intensity_unit,
                     disaster.hazard_source_name,
+                    disaster.hazard_source_event_id,
                     disaster.hazard_footprint_url,
                     disaster.hazard_footprint_id,
                     disaster.hazard_footprint_geometry_type,
@@ -485,6 +487,10 @@ class DisasterViewSet(ListOnlyViewSetMixin):
             [
                 "Hazard source name: The name of the provider that supplied the event record, such as EM-DAT, GLIDE, "
                 "GDACS or IFRC."
+            ],
+            [
+                "Hazard source event ID: The provider's own identifier for the event, such as 2016-0389-CHN. It links "
+                "the record back to the original source."
             ],
             [
                 "Hazard footprint URL: A link to the file or API that holds the hazard's spatial footprint, which is "
@@ -1054,6 +1060,7 @@ DISAGGREGATION_EXPORT_VALUES = (
     "gidd_event__hazard_intensity_value",
     "gidd_event__hazard_intensity_unit",
     "gidd_event__hazard_source_name",
+    "gidd_event__hazard_source_event_id",
     "gidd_event__hazard_footprint_url",
     "gidd_event__hazard_footprint_id",
     "gidd_event__hazard_footprint_geometry_type",
@@ -1243,6 +1250,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                             "Hazard intensity value": item["gidd_event__hazard_intensity_value"],
                             "Hazard intensity unit": item["gidd_event__hazard_intensity_unit"],
                             "Hazard source name": item["gidd_event__hazard_source_name"],
+                            "Hazard source event ID": item["gidd_event__hazard_source_event_id"],
                             "Hazard footprint URL": item["gidd_event__hazard_footprint_url"],
                             "Hazard footprint ID": item["gidd_event__hazard_footprint_id"],
                             "Hazard footprint geometry type": item["gidd_event__hazard_footprint_geometry_type"],
@@ -1310,6 +1318,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                 "Hazard intensity value",
                 "Hazard intensity unit",
                 "Hazard source name",
+                "Hazard source event ID",
                 "Hazard footprint URL",
                 "Hazard footprint ID",
                 "Hazard footprint geometry type",
@@ -1470,6 +1479,7 @@ class DisaggregationViewSet(viewsets.GenericViewSet):
                     item["gidd_event__hazard_intensity_value"],
                     item["gidd_event__hazard_intensity_unit"],
                     item["gidd_event__hazard_source_name"],
+                    item["gidd_event__hazard_source_event_id"],
                     item["gidd_event__hazard_footprint_url"],
                     item["gidd_event__hazard_footprint_id"],
                     # Last column: an empty string keeps the cell, so every row is as wide as the header.

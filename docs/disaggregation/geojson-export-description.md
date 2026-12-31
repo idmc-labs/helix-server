@@ -46,6 +46,7 @@ This endpoint provides quality-controlled, annually validated data on internal d
 | Hazard intensity value        | The measured strength of the hazard as a number, such as an earthquake magnitude of 7.8 or a wind speed of 185. |
 | Hazard intensity unit         | The unit of the intensity value, such as M, km/h or knots. |
 | Hazard source name            | The name of the provider that supplied the event record, such as EM-DAT, GLIDE, GDACS or IFRC. |
+| Hazard source event ID        | The provider's own identifier for the event, such as 2016-0389-CHN. It links the record back to the original source. |
 | Hazard footprint URL          | A link to the file or API that holds the hazard's spatial footprint, which is the area the hazard affected. |
 | Hazard footprint ID           | The identifier that links the event to its geolocation or footprint record in the geographic table. |
 | Hazard footprint geometry type | The shape type of the footprint geometry. |
