@@ -1,7 +1,6 @@
 from apps.contrib.management.base import (
     BaseImportCommand,
     EnumLookup,
-    FKById,
     M2MByName,
     QualifiedFKByName,
 )
@@ -22,7 +21,14 @@ class Command(BaseImportCommand):
 
     lookups = [
         EnumLookup("category", Organization.ORGANIZATION_CATEGORY),
-        FKById("source_sub_type", SourceSubType),
+        # Subtype names repeat across types, so a subtype is written as "<type> - <subtype>"
+        QualifiedFKByName(
+            "source_sub_type",
+            SourceSubType,
+            parent_lookup="source_type__name",
+            child_lookup="name",
+            separator=" - ",
+        ),
         # NOTE: Not used because "parent" is in EXTRA_EXCLUDED_FIELDS
         # organization names are not unique, so disambiguating as
         # "<org name> - <country name>"

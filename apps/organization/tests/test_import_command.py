@@ -45,7 +45,7 @@ class TestImportOrganizationsCommand(HelixTestCase):
                     "category": "NATIONAL",
                     "methodology": "Field survey",
                     "countries": "NPL",
-                    "source_sub_type": self.sub_type.id,
+                    "source_sub_type": "Government - National Government",
                 },
             ],
         )
@@ -225,9 +225,10 @@ class TestImportOrganizationsCommand(HelixTestCase):
         self.assertIn("single choice, case-sensitive", readme_text)  # category type + case
         self.assertIn("multiple reference, case-sensitive", readme_text)  # countries type + case
         self.assertIn("by iso3", readme_text)  # note for the non-name reference
-        self.assertIn("by id", readme_text)  # source_sub_type is given by id
         # Allowed Choices grid values.
         self.assertIn("INTERNATIONAL", readme_text)
+        self.assertIn("Government - Other", readme_text)
+        self.assertIn("Civilians - Other", readme_text)
 
         # Written cells use the portable Arial 10 font.
         readme = workbook["README"]
@@ -241,7 +242,7 @@ class TestImportOrganizationsCommand(HelixTestCase):
         no_kind = OrganizationFactory.create(name="Agency", organization_kind=None)
         path = write_sheet(
             ["id", "source_sub_type"],
-            [{"id": org.id, "source_sub_type": self.sub_type.id} for org in (with_kind, no_kind)],
+            [{"id": org.id, "source_sub_type": "Government - National Government"} for org in (with_kind, no_kind)],
         )
         call_command("import_organizations", path, stdout=StringIO())
         with_kind.refresh_from_db()
@@ -282,7 +283,7 @@ class TestImportOrganizationsCommand(HelixTestCase):
         with self.assertRaisesMessage(ResolutionError, "cannot disambiguate"):
             FKByName("source_sub_type", SourceSubType).resolve("Other")
 
-    def test_source_sub_type_is_matched_by_id(self):
+    def test_source_sub_type_is_matched_by_type_and_name(self):
         path = write_sheet(
             ["name", "category", "methodology", "source_sub_type"],
             [
@@ -290,7 +291,7 @@ class TestImportOrganizationsCommand(HelixTestCase):
                     "name": "Plain Org",
                     "category": "INTERNATIONAL",
                     "methodology": "probe methodology",
-                    "source_sub_type": self.sub_type.id,
+                    "source_sub_type": "Government - National Government",
                 }
             ],
         )
@@ -300,8 +301,8 @@ class TestImportOrganizationsCommand(HelixTestCase):
 
     def test_invalid_source_sub_type_fails_the_row(self):
         for value, message in [
-            (999999, "no SourceSubType found with id 999999"),
-            ("Government - National Government", "is not a valid id"),
+            ("Government - Media", "no SourceSubType found for 'Government - Media'"),
+            ("Other", "Expected 'Parent - Child'"),
         ]:
             with self.subTest(value=value):
                 path = write_sheet(
